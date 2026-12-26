@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#e7edf3">
+<meta name="description" content="Ein interaktiver Rundgang durch das Parkstadion in Gelsenkirchen zur Saison 2000/01. Vom Westportal bis in die Nordkurve bei Tag und Flutlicht.">
+<title>Parkstadion Gelsenkirchen · Saison 2000/01</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden}html{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:#10243a;background:#edf2f7}body{--offset:clamp(16px,2.4vw,36px);--edge:max(var(--offset),env(safe-area-inset-bottom));--blue:#064bb8;--shadow:0 6px 24px #172e481e,0 1px 3px #162b450d;user-select:none;-webkit-user-select:none}button,select{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}button{border:none;background:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;line-height:1;height:40px;padding:0 12px;border-radius:8px;white-space:nowrap;font-size:13px;font-weight:550;transition:background .16s ease,color .16s ease}button:focus-visible,select:focus-visible{outline:3px solid #47a2ff;outline-offset:3px}button:hover{background:#e8eef5}button:active{background:#cfdeed}button[hidden],[hidden]{display:none!important}.icon{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}.icononly{width:40px;padding:0}.glass{background:#fffffff5;border:1px solid #fff;box-shadow:var(--shadow);border-radius:12px;padding:4px;display:flex;align-items:center;gap:2px}.line{height:20px;width:1px;background:#d9e0e9;margin:0 3px}#stage{position:fixed;inset:0;background:linear-gradient(to bottom,#c3d6e8 0%,#e0eaf2 45%,#f3f6f7 73%,#e0e8ed 100%)}canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}header{position:fixed;top:0;left:0;right:0;pointer-events:none;padding:max(20px,env(safe-area-inset-top)) var(--offset) 56px;display:flex;align-items:center;justify-content:space-between;background:linear-gradient(180deg,#edf4faf5,#edf4fa99 43%,#edf4fa00 100%)}.brand{display:flex;align-items:center;gap:13px}.emblem{width:44px;height:56px;color:var(--blue)}h1{font-size:clamp(24px,2.5vw,36px);letter-spacing:-.045em;font-weight:680;line-height:1.06;margin:0 0 4px}.era{font-size:11px;letter-spacing:.13em;font-weight:650;color:#385574;text-transform:uppercase;white-space:nowrap}.tools{pointer-events:all}.toggle[aria-pressed=true]{color:var(--blue);background:#e7f0ff}.toggle[aria-pressed=false]{color:#5d7087}.toggle[aria-pressed=false] svg{opacity:.55}.toggle[aria-pressed=true]:hover{background:#dce9fd}
+footer{pointer-events:none;position:fixed;bottom:var(--edge);left:0;right:0;display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:16px;padding:0 var(--offset)}#dock,#zoom,#compass{pointer-events:auto}#dock{border-radius:14px;box-shadow:0 8px 26px #0f233e30,0 1px 4px #0f233e22;display:flex;padding:5px;align-items:center;gap:2px;background:#142639f5;border:1px solid #ffffff22;color:#e5eaf2}#dock button{height:39px;font-weight:530;letter-spacing:-.005em}#dock button:hover{background:#ffffff18;color:#fff}#dock button[aria-pressed=true]{background:#125ac9;color:white;font-weight:600;box-shadow:0 1px 3px #07162838,inset 0 0 0 1px #ffffff18}#zoom{justify-self:end;flex-direction:column}#zoom .line{height:1px;width:21px;margin:2px 0}#zoom button{height:36px;width:37px}.orient{display:flex;gap:12px;flex-direction:column;align-items:start}.north{height:52px;width:52px;background:#fffffff0;border:1px solid white;border-radius:50%;box-shadow:var(--shadow);padding:4px;color:#213e5c}.north svg{width:42px;height:42px;overflow:visible}.north path{fill:var(--blue)}.north text{fill:var(--blue);font-size:10px;font-weight:700;letter-spacing:0}.north:hover{background:white}#bar{background:#fffffff0;box-shadow:var(--shadow);padding:5px 10px 8px;text-align:center;border-radius:6px;font-size:11px;font-weight:600;line-height:1.1}#ticks{height:6px;border:1.5px solid #1d344c;border-top:0;margin-top:1px}
+#choose,.step{display:none}#loading{position:fixed;inset:0;display:grid;place-items:center;z-index:11;background:linear-gradient(#e7eff8,#f5f7fb)}#loading .brand{margin-bottom:28px}#loading>div{max-width:min(360px,88vw)}progress{display:block;width:100%;height:4px;border:0;border-radius:4px;overflow:hidden;accent-color:var(--blue)}progress::-webkit-progress-bar{background:#dfe6f0}progress::-webkit-progress-value{background:var(--blue)}#message{font-size:14px;color:#425870;line-height:1.5;margin:12px 0 0}dialog{border:none;border-radius:18px;max-width:min(420px,90vw);padding:24px;color:#142942;box-shadow:0 14px 80px #09244044}dialog::backdrop{background:#0b1c3159}dialog h2{margin:0;font-size:22px;letter-spacing:-.025em}dialog form{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}dialog dl{display:grid;grid-template-columns:42% 1fr;font-size:14px;margin:0;line-height:1.45}dialog dt,dialog dd{border-top:1px solid #dfe6ee;margin:0;padding:10px 0}dialog dt{font-weight:600}dialog p{line-height:1.5;font-size:13px;color:#46617d;margin:12px 0 0}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#caption{display:none}
+@media(min-width:1500px){#dock button{height:44px;font-size:14px;padding:0 16px}}
+@media(max-width:1050px){#dock button{font-size:12px;padding:0 8px}}
+@media(max-width:999px){#parts{display:none}#choose{display:block;position:relative}#choose select{display:block;border:none;background:transparent;color:inherit;appearance:none;-webkit-appearance:none;min-width:151px;height:40px;padding:0 24px 0 9px;font-size:14px;font-weight:580;text-align:center}#choose select option{color:#10243a;background:#fff}#choose svg{pointer-events:none;position:absolute;right:6px;top:12px;width:16px;height:16px}#dock .step{display:flex;width:38px;height:40px;padding:0;background:#ffffff0b}#dock .step:hover{background:#ffffff24}.brand{gap:9px}.emblem{width:34px;height:45px}#dock{gap:0}footer{gap:6px}.toggle{padding:0 10px}.era{font-size:10px;letter-spacing:.105em}}
+@media(min-width:1000px){#parts{display:flex;gap:2px}}
+@media(max-width:680px){header{padding-top:max(14px,env(safe-area-inset-top));padding-bottom:43px}.emblem{display:none}.toggle span{display:none}.glass{border-radius:10px;gap:1px;padding:3px}.tools button{padding:0;width:36px;height:37px}#zoom button{height:39px}.tools .line{margin:0 1px}.north{width:45px;height:45px}.era{font-size:9px;letter-spacing:.085em}#dock button{height:37px}.north svg{width:37px;height:37px}#zoom{position:absolute;right:var(--offset);bottom:74px}.orient{position:absolute;left:var(--offset);bottom:74px}footer{display:flex;justify-content:center}#bar{padding:4px 6px 6px;font-size:10px}.brand h1{font-size:23px}.tools svg{width:18px;height:18px}}
+@media(max-width:410px){body{--offset:12px}.tools button{width:33px}.tools .icon{width:17px}.tools .line{display:none}.brand h1{font-size:22px}.era{font-size:8.5px;letter-spacing:.06em}}
+@media(max-height:500px){body{--offset:10px}header{padding-top:9px;padding-bottom:25px}.brand .emblem{display:none}.brand h1{font-size:21px}.tools button{height:31px}.era{font-size:9px}.north{height:42px;width:42px}#dock,#zoom{padding:3px}#zoom button{height:30px;width:33px}#dock button,#dock .step,#choose select{height:33px}#choose svg{top:8px}.orient,#zoom{bottom:0}.orient{gap:5px}}
+#weather{color:#173451}#weather .icon{color:#bc6100}#weather[aria-pressed=true] .icon{color:#4b6a8a}
+#weather span{width:53px;text-align:left}#north{pointer-events:auto}
+@media(min-width:1000px) and (max-width:1160px){#dock button{font-size:12px;padding:0 7px}}
+@media(min-width:1000px) and (max-width:1010px){#dock button{font-size:11.5px;padding:0 6px}}
+@media(max-width:930px){#weather span,.toggle span{display:none}.tools button{padding:0;width:38px}}
+@media(max-width:430px){.tools button{width:33px}.tools .line{display:none}.tools{gap:0}}
+@media(max-width:389px){.tools #full{display:none}.tools button{width:32px}.brand .era{font-size:8px}.brand h1{font-size:20px}}
+@media(max-height:500px) and (max-width:460px){#dock .step{width:28px}#choose select{min-width:120px;font-size:12px;padding:0 18px 0 4px}#choose svg{right:1px}}
+@media(min-width:390px) and (max-width:419px){.brand .era{font-size:8px}.tools button{width:32px}}
+@media(max-width:355px){body{--offset:9px}.brand .era{font-size:7.6px;letter-spacing:0}.tools button{width:31px}}
+@media(max-height:500px) and (min-width:461px) and (max-width:690px){#bar{max-width:115px}#ticks{max-width:none}}
+#weather[aria-pressed=false]:hover{background:#fff4db}
+#weather[aria-pressed=true]:hover{background:#e5effb}
+.comparison{display:flex;flex-direction:column;align-items:stretch;gap:8px;margin:0 0 16px}
+#compare{background:#e2edff;color:#084ca8;font-weight:600;white-space:normal;min-height:42px;height:auto;padding:10px 9px;line-height:1.28}
+#compare:hover,#compare[aria-pressed=true]{background:var(--blue);color:white}
+.comparison a{color:#1454ac;font-size:13px;font-weight:500;align-self:center;text-underline-offset:2px}
+dialog{overscroll-behavior:contain}
+#dock button.areaView .icon{width:16px;height:16px}
+#dock .areaView{color:#c6e0ff}#dock .areaView[aria-pressed=true]{color:white}
+@media(min-width:1000px) and (max-width:1240px){#dock button{font-size:12px;padding:0 7px}}
+@media(min-width:1000px) and (max-width:1055px){#dock button{font-size:11.5px;padding:0 6px}}
+#tour{transition:none;color:#084da9;background:#edf4ff;font-weight:650}
+#tour:hover{background:#dcecff}
+#tour[aria-pressed=true]{color:white;background:#0956c9}
+#tour .icon{width:20px;height:20px}
+#tourTip{pointer-events:none;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--edge) + 71px);display:flex;align-items:center;gap:7px;white-space:nowrap;font-size:13px;font-weight:550;letter-spacing:.002em;color:white;background:#102842e8;border:1px solid #ffffff47;padding:8px 13px;border-radius:20px;box-shadow:var(--shadow)}
+#tourTip .icon{width:17px;height:17px}
+@media(min-width:1150px){#dock button[data-stop]{padding:0 16px;font-size:14px}}
+@media(min-width:681px) and (max-width:1075px){
+  #weather span,.toggle span{display:none}.tools button{padding:0;width:38px}
+  .tools #tour{width:auto;padding:0 11px}
+}
+@media(max-width:680px){
+  .tools #tour{position:fixed;top:max(69px,calc(env(safe-area-inset-top) + 53px));left:var(--offset);box-shadow:var(--shadow);border:1px solid white;padding:0 11px;width:auto;height:38px;background:#fffffffa}
+  .tools #tour[aria-pressed=true]{background:#0956c9;border-color:#1b68df}
+  #tourTip{font-size:12px;padding:8px 9px}
+}
+@media(max-height:500px){
+  .tools #tour{top:54px;height:32px}
+  #tourTip{bottom:calc(var(--edge) + 49px)}
+}
+@media(max-width:350px){#tourTip .icon{display:none}}
+@media(min-width:681px) and (max-width:740px){.brand .emblem{display:none}.brand .era{font-size:9px}}
+@media(max-width:680px){
+  .tools #fans{position:fixed;top:max(69px,calc(env(safe-area-inset-top) + 53px));left:calc(var(--offset) + 122px);box-shadow:var(--shadow);border:1px solid white;padding:0 10px;width:auto;height:38px;background:white}
+  .tools #fans span{display:inline}
+  .tools #fans[aria-pressed=true]{color:#074395;background:#e6efff}
+}
+@media(max-height:500px) and (max-width:680px){.tools #fans{top:54px;height:32px}}
+@media(min-width:741px) and (max-width:1075px){
+  .tools #fans span{display:inline}
+  .tools #fans{width:auto;padding:0 10px}
+}
+#tips{background:white;padding-top:0}
+#tips form{position:sticky;top:0;padding:16px 0 8px;z-index:2;background:white;border-bottom:1px solid #e6ebf0}
+#tips dt{overflow-wrap:anywhere;padding-right:6px}
+@media(max-width:420px){#tips{padding-inline:16px}#tips dl{font-size:13px}}
+#dock button{transition:none}
+body.evening header{background:linear-gradient(180deg,#06162ccb,#07172b59 52%,transparent)}
+body.evening header .brand:before{display:none}
+body.evening header .brand h1,body.evening header .brand .era,body.evening .emblem{color:white;filter:drop-shadow(0 1px 5px #06172f99)}
+#evening[aria-pressed=true]{background:#102e58;color:#fff}
+#evening[aria-pressed=true] .icon{color:#ffdba5}
+#weather:disabled{display:none}
+#motion{color:#094bac;background:#edf3ff}
+#motion[aria-pressed=false]{background:#104da9;color:white}
+@media(min-width:1076px) and (max-width:1260px){#toggleRoof span,#toggleBanner span,#toggleLand span{display:none}.tools #toggleRoof,.tools #toggleLand,.tools #toggleBanner{width:37px;padding:0}}
+@media(min-width:681px) and (max-width:818px){.brand .emblem,.tools #fans span{display:none}.tools button,.tools #fans{width:33px;padding:0}.tools{gap:0}.tools #tour{padding:0 6px}}
+@media(max-width:680px){
+  .tools #motion,.tools #evening{position:fixed;top:max(69px,calc(env(safe-area-inset-top) + 53px));width:38px;box-shadow:var(--shadow);border:1px solid #fff9}
+  .tools #motion{left:calc(var(--offset) + 209px)}
+  .tools #evening{left:calc(var(--offset) + 254px);background:#fff}
+  .tools #evening[aria-pressed=true]{background:#102e58}
+}
+@media(max-width:680px) and (max-height:500px){.tools #motion,.tools #evening{top:54px;height:32px}}
+@media(max-width:345px){.tools #motion,.tools #evening{width:32px}}
+#motion,#evening,#dock button{transition:none}
+@media(min-width:1000px) and (max-width:1330px){#dock button[data-stop]{padding:0 6px;font-size:12px}}
+@media(min-width:681px) and (max-width:723px){.brand h1{font-size:21px}.tools button{width:29px}.tools #fans{width:32px}.tools{gap:0}.tools #tour{font-size:12px}}
+#zoom #photo{font-size:14px;font-weight:770;letter-spacing:-.3px;font-variant-numeric:tabular-nums}
+#zoom button[aria-pressed=true]{color:white;background:#0d51ae}
+#notice{position:fixed;left:50%;bottom:calc(var(--edge) + 77px);transform:translateX(-50%);background:#142639f5;color:#fff;box-shadow:var(--shadow);border-radius:11px;padding:12px 17px;font-size:13px;font-weight:520;pointer-events:none;max-width:70vw;width:max-content;text-align:center}
+@media(max-height:400px){#zoom button{height:27px}#zoom{gap:0}}
+@media(min-width:1000px) and (max-width:1260px){#dock button[data-stop]{padding:0 4.5px;font-size:11.2px}}
+@media(min-width:1261px) and (max-width:1499px){#dock button[data-stop]{padding:0 8px;font-size:12.5px}}
+#dock button[data-stop]{padding:0 10px;font-size:12px}
+.picks{pointer-events:auto;display:flex;flex-direction:column;align-items:stretch;gap:2px;position:absolute;bottom:72px;left:var(--offset);padding:4px}
+.picks button{height:34px;font-size:12.5px;line-height:1.2;font-weight:600;justify-content:flex-start;padding:0 9px;gap:7px}
+.picks .icon{width:17px;height:17px;color:inherit}
+.picks button[aria-pressed=true]{color:white;background:#0d51ae}
+#bar:not([hidden]){position:absolute;bottom:167px}
+@media(min-width:1000px) and (max-width:2179px){
+ .tourOn #parts{display:none}.tourOn #choose{display:block;position:relative}
+ .tourOn #choose select{display:block;border:none;background:transparent;color:inherit;appearance:none;-webkit-appearance:none;min-width:170px;height:40px;padding:0 22px 0 9px;text-align:center;font-size:14px}
+ .tourOn #choose svg{pointer-events:none;position:absolute;right:6px;top:12px;width:16px;height:16px}
+ .tourOn #dock .step{display:flex;width:38px;height:40px;padding:0;background:#ffffff0b}
+}
+@media(min-width:1280px) and (max-width:1520px){#dock button[data-stop]{padding:0 6px;font-size:11.5px}}
+@media(max-width:680px){.picks{left:0;bottom:57px;gap:1px}.picks button{font-size:11.5px;padding:0 7px;height:31px}.picks .icon{display:none}#bar:not([hidden]){bottom:138px}}
+@media(max-height:500px){.picks{bottom:53px;padding:3px}.picks button{height:27px;font-size:11px;padding:0 6px}#bar:not([hidden]){bottom:124px}}
+@media(max-height:500px) and (max-width:490px){.picks{bottom:101px}#bar:not([hidden]){bottom:171px}}
+.picks button{transition:none}.picks button[aria-pressed=true]:hover{color:white;background:#093e93}#portalStep{font-size:10px;font-weight:650;font-variant-numeric:tabular-nums;opacity:.81;margin-left:auto}#portalStep:empty{display:none}
+header .brand{position:relative;isolation:isolate}header .brand:before{content:"";position:absolute;inset:-22px -24px -16px -23px;background:#eef5fbea;filter:blur(16px);border-radius:24px;z-index:-1}header .brand .era{color:#263f5a}#tips a{color:#124491;text-underline-offset:2px}
+@media(max-width:680px){#tourTip{bottom:calc(var(--edge) + 145px)}}
+</style>
+</head>
+<body>
+<svg style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+<symbol id="stadium" viewBox="0 0 44 54"><g transform="rotate(-16 22 27)" fill="none" stroke="currentColor">
+<rect x="4" y="3" width="36" height="48" rx="18" stroke-width="2.4"/><rect x="9.5" y="8.5" width="25" height="37" rx="12.5" stroke-width="1.45"/>
+<path d="M4.6 16.8Q2 26.4 4.7 37.6L10.4 35.8Q9.1 26 10.4 18Z" fill="currentColor"/><path d="M15.5 16.5h13v21h-13ZM15.5 27h13" stroke-width="1.5"/><circle cx="22" cy="27" r="2.5" stroke-width="1.5"/></g></symbol>
+<symbol id="people" viewBox="0 0 24 24"><circle cx="9" cy="7.5" r="3.5"/><path d="M2 20v-1.6A4.4 4.4 0 0 1 6.4 14h5.2a4.4 4.4 0 0 1 4.4 4.4V20m.3-15.6a3.4 3.4 0 0 1 0 6.2m2 3.6a4.5 4.5 0 0 1 3.7 4.4V20"/></symbol>
+<symbol id="eye" viewBox="0 0 24 24"><path d="M1.5 12Q12 -3 22.5 12Q12 27 1.5 12Z"/><circle cx="12" cy="12" r="3.25"/></symbol>
+<symbol id="drag" viewBox="0 0 24 24"><path d="M2 12h20m-5-5 5 5-5 5M7 7l-5 5 5 5"/></symbol>
+<symbol id="lens" viewBox="0 0 24 24"><path d="M4 6h3l2-3h6l2 3h3c1.1 0 2 .9 2 2v10c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V8c0-1.1.9-2 2-2Z"/><circle cx="12" cy="13" r="4"/></symbol>
+<symbol id="site" viewBox="0 0 24 24"><path d="M2.5 5.5 9 3l6 2.5L21.5 3v15.5L15 21l-6-2.5L2.5 21ZM9 3v15.5M15 5.5V21"/></symbol>
+<symbol id="flag" viewBox="0 0 24 24"><path d="M4 21V4m0 1q4-3 8-1t8 0v9q-4 2-8 0t-8 1"/></symbol>
+<symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.25"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></symbol>
+<symbol id="cloud" viewBox="0 0 24 24"><path d="M6 18a4.5 4.5 0 0 1-.7-8.94A6.2 6.2 0 0 1 17.4 9a4.5 4.5 0 0 1 .6 9Z"/></symbol>
+<symbol id="roof" viewBox="0 0 24 24"><path d="m3 8 9-5 9 5-9 5zM3 8v11m18-11v11m-9-6v8"/></symbol>
+<symbol id="tree" viewBox="0 0 24 24"><path d="M8 16a5 5 0 0 1-1.6-9.7A5.7 5.7 0 0 1 17.6 6a5.1 5.1 0 0 1-1.1 10zM12 21v-9m-3 9h6"/></symbol>
+<symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V4h5M16 4h5v5M3 15v5h5m8 0h5v-5"/></symbol>
+<symbol id="shrink" viewBox="0 0 24 24"><path d="M8 4v5H3m18 0h-5V4M3 15h5v5m8 0v-5h5"/></symbol>
+<symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.3 9a2.8 2.8 0 1 1 4.1 2.5c-1.1.6-1.4 1-1.4 2m0 3h.01"/></symbol>
+<symbol id="reset" viewBox="0 0 24 24"><path d="M4 5v5h5M4 10a8 8 0 1 1 2 7"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+<symbol id="back" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+<symbol id="next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+<symbol id="moon" viewBox="0 0 24 24"><path d="M19.7 14.5A8.6 8.6 0 0 1 9.5 4.3 8.6 8.6 0 1 0 19.7 14.5Z"/><path d="M16 3v6m-3-3h6m1 3v4m-2-2h4"/></symbol>
+<symbol id="hold" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3.6"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l13-8Z" fill="currentColor"/></symbol><symbol id="mutedSound" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 9l6 6m0-6-6 6"/></symbol>
+<symbol id="playingSound" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 9q3 3 0 6m3-9q6 6 0 12"/></symbol></defs></svg>
+<div id="stage"></div>
+<header>
+<div class="brand"><svg class="emblem" aria-hidden="true"><use href="#stadium"/></svg><div><h1>Parkstadion</h1><div class="era">Gelsenkirchen &nbsp;·&nbsp; 2000/01</div></div></div>
+<div class="glass tools">
+<button id="tour" aria-pressed="false" aria-controls="dock" aria-keyshortcuts="R" title="Rundblick auf Augenhöhe starten (R)"><svg class="icon" aria-hidden="true"><use href="#eye"/></svg>Rundblick</button>
+<button hidden class="toggle" id="fans" aria-pressed="true" aria-label="Fans anzeigen" aria-keyshortcuts="F" title="Fans ein- oder ausblenden (F)"><svg class="icon"><use href="#people"/></svg><span>Fans</span></button>
+<button id="motion" class="icononly" hidden aria-pressed="true" aria-keyshortcuts="P" title="Animation pausieren (P)"><svg class="icon"><use href="#hold"/></svg></button>
+<button id="evening" class="toggle" aria-pressed="true" aria-label="Abend mit Flutlicht" aria-keyshortcuts="L" title="Flutlicht (L)"><svg class="icon"><use href="#moon"/></svg><span>Flutlicht</span></button>
+<button hidden class="toggle" id="toggleRoof" aria-pressed="true" aria-label="Dach anzeigen" title="Tribünendach ein- oder ausblenden"><svg class="icon"><use href="#roof"/></svg><span>Dach</span></button>
+<button hidden class="toggle" id="toggleLand" aria-pressed="true" aria-label="Umfeld anzeigen" title="Vegetation und Gelände ein- oder ausblenden"><svg class="icon"><use href="#tree"/></svg><span>Umfeld</span></button>
+<button hidden class="toggle" id="toggleBanner" aria-pressed="true" aria-label="Abschiedsgruß über der Nordkurve anzeigen" title="Abschiedsgruß über der Nordkurve ein- oder ausblenden"><svg class="icon"><use href="#flag"/></svg><span>Abschiedsgruß</span></button>
+<button id="weather" aria-pressed="false" aria-label="Bedeckter Himmel" title="Zu bedecktem Himmel wechseln"><svg class="icon"><use href="#sun"/></svg><span>Sonnig</span></button>
+<div class="line" id="divider"></div>
+<button class="icononly" id="guide" title="Bedienung und Bildvergleich" aria-label="Bedienung"><svg class="icon"><use href="#help"/></svg></button>
+<button class="icononly" id="full" title="Vollbild" aria-label="Vollbild" hidden><svg class="icon"><use href="#expand"/></svg></button>
+</div></header>
+<div id="tourTip" role="status" hidden><svg class="icon" aria-hidden="true"><use href="#drag"/></svg>Ziehen zum Umschauen</div>
+<footer>
+<div class="orient">
+<div class="glass picks">
+<button id="blockView" title="Nahansicht der Nordkurve (N)" aria-pressed="false" aria-keyshortcuts="N"><svg class="icon" aria-hidden="true"><use href="#people"/></svg>Nordblock</button>
+<button id="portalView" title="Vor dem Hauptportal (W)" aria-pressed="false" aria-keyshortcuts="W"><svg class="icon" aria-hidden="true"><use href="#stadium"/></svg>Westportal<small id="portalStep"></small></button>
+</div><div hidden id="bar"><span id="dist"></span><div id="ticks"></div></div>
+<button class="north" id="north" aria-label="Draufsicht mit Nordkurve oben" title="Draufsicht mit Nordkurve oben"><svg viewBox="0 0 42 42" aria-hidden="true"><g id="needle"><text x="21" y="10" text-anchor="middle">N</text><path d="M21 13l-6 19 6-4 6 4Z"/><path style="fill:#6898d1" d="M21 13v15l6 4Z"/></g></svg></button>
+</div>
+<nav id="dock" aria-label="Perspektiven"><button class="step" id="prev" title="Vorherige Ansicht" aria-label="Vorherige Ansicht"><svg class="icon"><use href="#back"/></svg></button><div id="parts"></div>
+<label id="choose"><span class="sr">Perspektive</span><select id="views"></select><svg class="icon"><use href="#down"/></svg></label>
+<button class="step" id="nextView" title="Nächste Ansicht" aria-label="Nächste Ansicht"><svg class="icon"><use href="#next"/></svg></button></nav>
+<div class="glass" id="zoom">
+<button class="icononly" id="audio" aria-pressed="false" aria-keyshortcuts="T" title="Stadionton einschalten (T)"><svg class="icon"><use href="#mutedSound"/></svg></button>
+<button id="photo" class="icononly" aria-keyshortcuts="K" title="Ausschnitt als 4K-Foto speichern (K)" aria-label="4K-Foto speichern">4K</button>
+<div class="line"></div>
+<button class="icononly" id="resetView" title="Zurück zur Gesamtansicht" aria-label="Gesamtansicht wiederherstellen"><svg class="icon"><use href="#reset"/></svg></button><div class="line"></div>
+<button class="icononly" id="closer" title="Vergrößern" aria-label="Vergrößern"><svg class="icon"><use href="#plus"/></svg></button>
+<button class="icononly" id="further" title="Verkleinern" aria-label="Verkleinern"><svg class="icon"><use href="#minus"/></svg></button>
+</div>
+</footer>
+<div id="loading" role="status"><div><div class="brand"><svg class="emblem" aria-hidden="true"><use href="#stadium"/></svg><div><h1>Parkstadion</h1><div class="era">Gelsenkirchen &nbsp;·&nbsp; 2000/01</div></div></div><progress id="progress" max="1" value="0"></progress><p id="message">Das Modell wird geladen …</p><noscript>Bitte öffne diese Datei in einem Browser mit JavaScript und WebGL 2.</noscript></div></div>
+<dialog id="tips"><form method="dialog"><h2>Modell erkunden</h2><button class="icononly" aria-label="Schließen" autofocus><svg class="icon"><use href="#close"/></svg></button></form>
+<div class="comparison">
+<button id="compare" aria-pressed="false" title="Kamerastandpunkt der historischen Aufnahme, Taste 9"><svg class="icon"><use href="#lens"/></svg>Blick von der Südkurve · Juli 2001</button>
+<a target="_blank" rel="noopener noreferrer" href="https://commons.wikimedia.org/wiki/File:Parkstadion_gelsenkirchen_2.jpg">Originalaufnahme · Arne Müseler ↗</a>
+</div>
+<dl>
+<dt>Nordblock</dt><dd>Mit N zwischen drei Nahansichten wechseln. Mit dem Mausrad oder zwei Fingern kannst du dir die Gesichter, Schals und Fahnen näher ansehen. Bei leeren Rängen blendet der Nordblock das Publikum ein.</dd>
+<dt>Westportal</dt><dd>Mit W oder „Westportal“ zwischen sieben Blickwinkeln wechseln. L schaltet zwischen Abend und Tag um. Mit Esc zurück zur freien Kamera.</dd>
+<dt>4K-Foto</dt><dd>Auf „4K“ klicken oder K drücken. Die aktuelle Blickrichtung wird ohne Bedienelemente als PNG mit 3.840 × 2.160 Pixeln im Querformat gespeichert. Mit P die Bewegung für den gewünschten Moment anhalten.</dd>
+<dt>Stadionton</dt><dd>Das Lautsprechersymbol oder T schaltet die Geräusche der Fans ein und aus. Die Tonkulisse ist eigens erzeugt. Perspektive und Entfernung verändern den Klang.</dd>
+<dt>Rundblick</dt><dd>„Rundblick“ antippen oder R drücken. Unten einen der 19 Standorte wählen. Zum Umschauen ziehen oder die Pfeiltasten nutzen. Mit dem Mausrad oder zwei Fingern zoomen. Mit ✕, R oder Esc zurück.</dd>
+<div id="fansHelp" style="display:contents" hidden><dt>Fans</dt><dd>„Fans“ oder F schaltet zwischen vollen und leeren Rängen um. Der fiktive Spieltag mit <span id="peopleCount">62.004</span> schematisch dargestellten Zuschauern ist keinem konkreten Spiel zugeordnet.</dd></div>
+<dt>Drehen</dt><dd>Ziehen mit der linken Maustaste oder einem Finger</dd>
+<dt>Vergrößern</dt><dd>Mausrad oder zwei Finger auseinanderziehen</dd>
+<dt>Verschieben</dt><dd>Außerhalb des Rundblicks mit rechter Maustaste oder zwei Fingern ziehen.</dd>
+<dt>Detail ansehen</dt><dd>Mit einem Doppelklick näher heranzoomen. Nach dem Ziehen wird das Bild wieder scharf.</dd>
+<dt>Perspektiven</dt><dd>Mit 1 bis 8 die Perspektive wechseln. Für den Fotoblick vom Juli 2001 auf Tageslicht wechseln, die Fans ausblenden und Taste 9 drücken. Mit 0 zurück zur Gesamtansicht.</dd>
+<div id="siteHelp" style="display:contents"><dt>Berger Feld</dt><dd>Taste B zeigt das gesamte Gelände mit dem Parkstadion und der Arena. „Umfeld“ blendet Gelände und Bäume ein oder aus.</dd></div>
+<dt>Stehplatz Nord</dt><dd>Taste 8 zeigt den Blick aus der Nordkurve zur Haupttribüne.</dd>
+<div id="bannerHelp" style="display:contents"><dt>Abschiedsgruß</dt><dd>Bei leeren Rängen erscheint das Abschiedstuch. Mit dem Flaggensymbol kann man unabhängig vom Publikum zur Anzeigetafel zurückwechseln.</dd></div>
+<dt>Abend</dt><dd>Mit L oder dem Mond zwischen Abend und Tag wechseln. Bei Tageslicht schaltet das Sonnensymbol zwischen klarem und bedecktem Himmel um.</dd>
+<dt>Bewegung</dt><dd>P pausiert den Jubel oder setzt ihn fort. Mit R und „Mitten im Block“ siehst du die Schals und Fahnen von Nahem.</dd>
+<dt>Draufsicht</dt><dd>Kompass anklicken. Der Maßstab gilt für die horizontale Ebene im Modell.</dd>
+</dl><p>Die Rekonstruktion zeigt das Parkstadion der Saison 2000/01. Fahrzeuge und Kennzeichen sind frei gestaltet. Die Ausstattung von Foyer, Zufahrt und Stellplätzen ist zeittypisch ergänzt. Maße und Details sind aus historischen Aufnahmen und verfügbaren Angaben abgeleitet. Unbelegte Höhen und verdeckte Bauteile sind angenähert. Der Innenraum folgt den Fotos vom Sommer 2001. Die Umgebung orientiert sich am Luftbild vom August. Gebäude außerhalb des Parkstadions und der Baumbestand sind vereinfacht.</p><p>Geländedaten nach dem <a href="https://gdi.gelsenkirchen.de/wss/service/ags-relay/GDI_GE/guest/arcgis/GB_Geobasis/Orthofotos_GE/MapServer/20011" target="_blank" rel="noopener">Orthofoto 2001 der Stadt Gelsenkirchen</a>. Die Quelle und die daraus abgeleiteten Geländedaten stehen unter <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.de" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>. Regionalverband Ruhr, Urheber Eurosense GmbH.</p><p>Für Kleidung, Fahnen und Schals dienten die <a target="_blank" rel="noopener" href="https://www.hentscholin.ca/parkstadion/parkst.html">Fotos von Hentscholin</a> und die <a target="_blank" rel="noopener" href="https://www.fanclub-muesse.de/chronik/1992-2001/2001/2001-05-19-unterhaching/">Chronik des Fanclubs Müsse</a> vom Mai 2001 als Vorlagen. Die Figuren, Choreografie und ein Teil der Motive sind frei gestaltet. Die Westansicht verbindet Luftbilder mit der <a href="https://www.dubtown.de/photogallery/parkstadion_gelsenkirchen_files/stacks-image-371fc88.jpg" target="_blank" rel="noopener">später dokumentierten Eingangsfront</a>. Für die Seitenflügel und Fahrzeuge fehlen vollständige Ansichten von 2001.</p></dialog>
+<div id="notice" role="status" hidden></div>
+<script id="soundData" type="application/octet-stream">SOUND_DATA</script>
+<!-- INJECT -->
+</body></html>

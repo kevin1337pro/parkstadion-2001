@@ -1,0 +1,15 @@
+{
+  "name": "parkstadion-2001",
+  "description": "Interaktiver Rundgang durch das Parkstadion in Gelsenkirchen",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node rebuild.cjs"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
