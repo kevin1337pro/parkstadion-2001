@@ -21,23 +21,36 @@ function tracks(mesh){
  const seated=Number(mesh.name.slice(-3))<48;
  const offset=mesh.instanceMatrix.array;
  const uniforms=[move,face,body,style];
+ // The source poses, delays, identity and colour are constant until a
+ // different seat enters a draw slot. Keep their unrounded JS values.
+ let version=-1,lastTime=NaN;
+ const profiles=[];
  return t=>{
    if(!mesh.visible||!mesh.count)return;
+   const changed=mesh.instanceMatrix.version!==version;
+   if(!changed&&lastTime===t)return;
+   version=mesh.instanceMatrix.version;lastTime=t;
+   const shared=.32*sin(t*.71);
    for(let j=0;j<mesh.count;j++){
-     let k=j*16;
-     const x=offset[k+12],y=offset[k+13],z=offset[k+14];
-     const key=(Math.round(x*577)^Math.imul(Math.round(y*222),3301)^Math.imul(Math.round(z*673),4099))|0;
-     const a=id(key+701),b=id(key+55),c=id(key+13),d=id(key+91),e=id(key+2);
-     const airy=curve(-z,83,104)*curve(abs(x),45,19);
-     const phase=(a*.69+b*.31)*TAU;
+     if(changed){
+       const k=j*16;
+       const x=offset[k+12],y=offset[k+13],z=offset[k+14];
+       const key=(Math.round(x*577)^Math.imul(Math.round(y*222),3301)^Math.imul(Math.round(z*673),4099))|0;
+       const a=id(key+701),b=id(key+55),c=id(key+13),d=id(key+91),e=id(key+2);
+       const airy=curve(-z,83,104)*curve(abs(x),45,19);
+       const phase=(a*.69+b*.31)*TAU;
+       const delay=.44*sin(.26*x+.14*z)+.27*cos(z*.16-x*.38)+.32*(b-.5);
+       profiles[j]={x,z,a,b,c,d,e,airy,phase,delay};
+       style.setXYZW(j,a,b,c,d);
+     }
+     const {x,z,a,b,c,d,e,airy,phase,delay}=profiles[j];
      // Draw breath, raise arms, hold, cheer in clusters, then release.
      // Each patch has a different delay and the two arms have distinct paths.
-     const delay=.44*sin(.26*x+.14*z)+.27*cos(z*.16-x*.38)+.32*(b-.5);
      const q=fract((t-delay-8.28)/24)*24;
      const loud=curve(q,0,.62)*curve(q,8.6,4.0);
      const personal=curve(sin(t*(.95+.56*b)+phase)+.35*sin(t*2.7+6*d),-.23,.75);
      const energy=min(1,.11+.65*personal+(.34+.49*airy)*loud);
-     const group=TAU*(t*.985-.022*x-.014*z)+.32*sin(t*.71);
+     const group=TAU*(t*.985-.022*x-.014*z)+shared;
      const rate=TAU*t*(.67+c*.58)+phase;
      const rhythm=rate+.42*sin(t*1.6+a*8.);
      const pulse=sin(rhythm)*(1-.66*airy*loud)+sin(group+phase*.47)*.66*airy*loud;
@@ -69,9 +82,9 @@ function tracks(mesh){
      move.setXYZW(j,raise,independent,sway,lean);
      face.setXYZW(j,turn,nod,blink,mouth);
      body.setXYZW(j,bounce,breath,sin(t*(2.5+b)+phase),sin(t*4.4+c*7.));
-     style.setXYZW(j,a,b,c,d);
    }
    for(const a of uniforms){
+     if(a===style&&!changed)continue;
      a.clearUpdateRanges();a.addUpdateRange(0,mesh.count*4);a.needsUpdate=true;
    }
  };
@@ -128,11 +141,12 @@ const morph=`
       q.z+=.0012*(1.-expressionKeys.w);
     }
     q.y-=chin*.006*(expressionKeys.w-.41);
-    q.yz=rotate2(expressionKeys.y)*q.yz;
-    q.xz=rotate2(-expressionKeys.x)*q.xz;
+    mat2 nod=rotate2(expressionKeys.y),turn=rotate2(-expressionKeys.x);
+    q.yz=nod*q.yz;
+    q.xz=turn*q.xz;
     posed+=q-physical;
-    objectNormal.yz=rotate2(expressionKeys.y)*objectNormal.yz;
-    objectNormal.xz=rotate2(-expressionKeys.x)*objectNormal.xz;
+    objectNormal.yz=nod*objectNormal.yz;
+    objectNormal.xz=turn*objectNormal.xz;
     if(part==13.){
        vec3 darker=shade*vec3(.39,.36,.33);
        vec3 chestnut=max(shade*vec3(1.34,1.21,.97),vec3(.083,.039,.018));
@@ -185,9 +199,13 @@ const surface=`
   float materialId=floor(surfaceKind.x+.5);
   float dermis=surfaceKind.y;
   vec3 q=fabricPoint;
-  float raster=length(fwidth(q));
-  float pore=(textureGrain(q*565.)-.5)*(1.-smoothstep(.0012,.004,raster));
-  float variation=textureGrain(q*97.)-.5;
+  vec3 pixel=fwidth(q);
+  float raster=length(pixel);
+  float pore=0.,variation=0.;
+  if(materialId==13.||dermis>.5||materialId<10.||materialId==14.){
+    if(raster<.004)pore=(textureGrain(q*565.)-.5)*(1.-smoothstep(.0012,.004,raster));
+    variation=textureGrain(q*97.)-.5;
+  }
   if(materialId==13.){
     float strand=sin((q.x+.46*q.z+.15*sin(q.y*13.)*.13)*2376.)*(1.-smoothstep(.00051,.0017,raster));
     diffuseColor.rgb*=1.+.22*variation+.115*strand+.24*pore;
@@ -209,7 +227,7 @@ const surface=`
       diffuseColor.rgb*=1.-stubble*(.072+.136*pore);
     }
   }else if(materialId<10.||materialId==14.){
-    vec3 yarn=sin(q*vec3(1071.,1120.,967.))*(1.-smoothstep(vec3(.8),vec3(3.2),fwidth(q)*1000.));
+    vec3 yarn=sin(q*vec3(1071.,1120.,967.))*(1.-smoothstep(vec3(.8),vec3(3.2),pixel*1000.));
     diffuseColor.rgb*=1.+dot(yarn,vec3(.028,.039,.037))+pore*.23+variation*.053;
   }
 `;

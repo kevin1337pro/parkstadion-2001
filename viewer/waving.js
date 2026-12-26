@@ -1,4 +1,4 @@
-import {DynamicDrawUsage} from 'three';
+import {DynamicDrawUsage,Frustum,Sphere,Matrix4,Vector3} from 'three';
 
 // The four animated meshes in basis.glb use local origins. Rest coordinates
 // stay untouched, so pausing, scrubbing and changing camera have no drift.
@@ -67,9 +67,32 @@ function prepare(b,number,nx,ny,id,grips) {
     steps[i+1]=Math.atan2(e,Math.hypot(a,k));
     steps[i+2]=Math.atan2(ex*k-ez*a,ex*a+ez*k);
   }
+  // Every thread starts at the pivot, then travels at most its
+  // unstretched length. Its sphere covers every angle of the staff.
+  const sphere=new Sphere(new Vector3(x,y,z),0);
+  for(let v=0;v<m;v++){
+    let length=Math.hypot(steps[3*v],steps[3*v+1],steps[3*v+2]);
+    for(let i=v+m;i<ids.length;i+=m)length+=steps[3*i];
+    sphere.radius=Math.max(sphere.radius,length+.1);
+  }
+  // Factor the time-independent terms out of the cloth simulation.
+  // sin(time + phase) uses one sin/cos pair per column and cached angles
+  // at each stitch. Keep double precision until the final vertex write.
+  const phase=id*2.399963+([32,38,42].includes(id)?2.4:0);
+  const waves=new Float64Array(11*ids.length);
+  for(let u=1;u<=nx;u++)for(let row=0;row<m;row++){
+    const q=(u-.5)/nx,v=row/(m-1),h=v-.5,k=11*(u*m+row);
+    const ripple=.83*h+.27*cos(3.9*v+phase-2.7*q);
+    const crease=-1.13*h+.31*sin(phase+2.6*v);
+    waves[k]=cos(ripple);waves[k+1]=sin(ripple);
+    waves[k+2]=cos(crease);waves[k+3]=sin(crease);
+    waves[k+4]=cos(4.9*h);waves[k+5]=sin(4.9*h);
+    waves[k+6]=cos(crease+3.7*h);waves[k+7]=sin(crease+3.7*h);
+    waves[k+8]=cos(4.3*v+phase);waves[k+9]=sin(4.3*v+phase);
+    waves[k+10]=.092*sin(7.7*v+phase+3.1*q)*sin(3.14159265*q);
+  }
   return {b,id,nx,m,ids,steps,x,y,z,px,py,pz,sx,sz,ex,ez,height:src[hi+1]-py,
-    // Three hand flags trail the neighbouring large sheets on the return.
-    phase:id*2.399963+([32,38,42].includes(id)?2.4:0),small:nx===31,ca:1,cb:1,sa:0,sb:0,
+    phase,small:nx===31,sphere,waves,time:-Infinity,
     dir:(b.uv[2*tip/3]>b.uv[2*lo/3])?1:-1};
 }
 
@@ -107,16 +130,16 @@ function movePanel(f,t) {
     const drag=tail*(.45+.55*q)-.19*ex*cos(beat-1.92*q);
     const heading=wave-8.28*q-.68*sin(phase)*q;
     const amp=(.55+.33*gust)*(.72+.28*q);
+    const w=f.waves,crease=2*wave-18.9*q,edge=3*wave-31.4*q,lift=2*wave-16.2*q;
+    const sr=sin(heading),cr=cos(heading),sr2=sin(heading+.69),cr2=cos(heading+.69);
+    const sc=sin(crease),cc=cos(crease),se=sin(edge),ce=cos(edge),sl=sin(lift),cl=cos(lift);
     for(let i=u*m,stop=i+m;i<stop;++i){
-      const p=3*i,v=(i-u*m)/(m-1),h=v-.5;
-      const ripple=heading+.83*h+.27*cos(3.9*v+phase-2.7*q);
-      const crease=2*wave-18.9*q-1.13*h+.31*sin(phase+2.6*v);
-      const yaw=.37*steps[p+2]+drag+amp*(.76*sin(ripple)+(.17+.18*q)*sin(crease))
-           +(.059+.055*q)*sin(3*wave-31.4*q+4.9*h)
-           +.092*sin(7.7*v+phase+3.1*q)*sin(3.14159265*q);
-      const pitch=.40*steps[p+1]-gravity*q+.128*q*sin(ripple+.69)
-           +.065*q*sin(crease+3.7*h)-.155*ex*swing*(1-q)
-           +.078*q*q*sin(2*wave-16.2*q+4.3*v+phase);
+      const p=3*i,k=11*i;
+      const yaw=.37*steps[p+2]+drag+amp*(.76*(sr*w[k]+cr*w[k+1])+(.17+.18*q)*(sc*w[k+2]+cc*w[k+3]))
+           +(.059+.055*q)*(se*w[k+4]+ce*w[k+5])+w[k+10];
+      const pitch=.40*steps[p+1]-gravity*q+.128*q*(sr2*w[k]+cr2*w[k+1])
+           +.065*q*(sc*w[k+6]+cc*w[k+7])-.155*ex*swing*(1-q)
+           +.078*q*q*(sl*w[k+8]+cl*w[k+9]);
       const horizontal=steps[p]*cos(pitch),dx=horizontal*cos(yaw),dz=horizontal*sin(yaw);
       const j=ids[i],last=ids[i-m];
       out[j]=out[last]+ex*dx-ez*dz;
@@ -150,11 +173,13 @@ function staffs(b,flags) {
       const d=dx*dx+dz*dz;
       if(d<err){err=d;which[i/3]=h>.025?f.id+1:0}
     }
+    const f=flags[which[i/3]-1];
+    if(f)f.sphere.radius=Math.max(f.sphere.radius,.1+Math.hypot(x-f.x,y-f.y,z-f.z));
   }
   return ()=>{
     for(let i=0;i<src.length;i+=3){
       const key=which[i/3];
-      if(!key)continue;
+      if(!key||!flags[key-1].changed)continue;
       const f=flags[key-1],px=f.x-b.x,py=f.y-b.y,pz=f.z-b.z;
       const x=src[i]-px,y=src[i+1]-py,z=src[i+2]-pz;
       const a=f.swing+f.flex*y/f.height,tilt=f.sway+f.tilt*y/f.height;
@@ -212,14 +237,27 @@ export function wavingFlags(model) {
   const animated=[L,S,...P.filter(p=>p!==G)];
   const B=banners?.geometry.attributes.position.count===7592?buffers(banners):null;
   const flutter=B?fence(B):null;
-  let last=-Infinity;
-  return seconds=>{
-    if(!large.visible||!model.visible||!Number.isFinite(seconds)||seconds===last)return;
-    last=seconds;
+  const clip=new Matrix4(),frustum=new Frustum();
+  let bannerTime=-Infinity;
+  return (seconds,camera,shadows)=>{
+    if(!large.visible||!model.visible||!Number.isFinite(seconds))return;
+    if(!shadows){
+      camera.updateMatrixWorld();
+      frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    }
     const t=(seconds%8)*TAU/8;
-    for(const flag of flags)movePanel(flag,t);
-    for(const rod of move)rod();
-    for(const p of animated){p.p.needsUpdate=true;p.n.needsUpdate=true}
-    if(flutter){flutter(t);B.p.needsUpdate=true}
+    let changed=false;
+    for(const f of flags){
+      f.changed=f.time!==seconds&&(shadows||frustum.intersectsSphere(f.sphere));
+      if(!f.changed)continue;
+      movePanel(f,t);f.time=seconds;changed=true;
+    }
+    if(changed){
+      for(const rod of move)rod();
+      for(const p of animated){p.p.needsUpdate=true;p.n.needsUpdate=true}
+    }
+    if(flutter&&bannerTime!==seconds&&(shadows||frustum.intersectsObject(banners))){
+      flutter(t);B.p.needsUpdate=true;bannerTime=seconds;
+    }
   };
 }

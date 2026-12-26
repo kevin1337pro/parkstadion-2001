@@ -1,33 +1,131 @@
 import {Vector3,Matrix4,Frustum,DynamicDrawUsage} from 'three';
 
-// Preserve the original transforms once. The two visible streams reuse the
-// GPU buffers, including any optional per-instance color attributes.
-function stream(mesh) {
-  mesh.computeBoundingSphere();
-  const attrs=[mesh.instanceMatrix,mesh.instanceColor].filter(Boolean).map(attr=>{
-    attr.setUsage(DynamicDrawUsage);
-    const original=attr.array.slice();
-    return {attr,original};
-  });
-  let before=null;
-  return (selected,n)=>{
-    const unchanged=before&&before.length===n&&before.every((value,i)=>value===selected[i]);
-    if(unchanged)return;
-    before=selected.slice(0,n);
-    mesh.count=n;mesh.visible=n>0;
-    if(!n)return;
-    for(const {attr,original} of attrs){
-      const size=attr.itemSize;
-      for(let i=0;i<n;++i){
-        const src=selected[i]*size,at=i*size;
-        for(let j=0;j<size;++j)attr.array[at+j]=original[src+j];
+function dirty(attr,lo,hi) {
+  const size=attr.itemSize;
+  let start=lo*size,end=hi*size;
+  // A prior update may not have reached the GPU yet (e.g. a culled batch).
+  for(const r of attr.updateRanges){
+    start=Math.min(start,r.start);end=Math.max(end,r.start+r.count);
+  }
+  attr.clearUpdateRanges();
+  attr.addUpdateRange(start,end-start);
+  attr.needsUpdate=true;
+}
+
+// Keep each visible list dense by moving the last member into a vacated slot.
+// Only changed slots are copied. Removing the last instance merely lowers count.
+function stream(meshes,n,full) {
+  const ids=new Uint32Array(n),slot=new Uint32Array(n),channels=[];
+  for(let i=0;i<n;i++)slot[i]=ids[i]=i;
+  for(const mesh of meshes){
+    mesh.computeBoundingSphere();
+    for(const attr of [mesh.instanceMatrix,mesh.instanceColor]){
+      if(!attr)continue;
+      attr.setUsage(DynamicDrawUsage);
+      channels.push({attr,original:attr.array.slice()});
+    }
+  }
+  let count=full?n:0,lo=n,hi=0,previous=-1;
+  function write(at,id){
+    ids[at]=id;slot[id]=at;
+    if(at<lo)lo=at;
+    if(at>=hi)hi=at+1;
+    for(let k=0;k<channels.length;k++){
+      const channel=channels[k],attr=channel.attr,src=channel.original;
+      const len=attr.itemSize,dst=attr.array;
+      for(let j=0,p=at*len,q=id*len;j<len;j++)dst[p+j]=src[q+j];
+    }
+  }
+  return {
+    original:channels[0].original,
+    add(id){write(count++,id)},
+    remove(id){
+      const at=slot[id];
+      if(at!==--count)write(at,ids[count]);
+    },
+    finish(){
+      if(previous===count&&hi===0)return;
+      previous=count;
+      for(const m of meshes){m.count=count;m.visible=count>0}
+      if(lo<count&&hi>lo){
+        const end=Math.min(hi,count);
+        for(const channel of channels)dirty(channel.attr,lo,end);
       }
-      attr.clearUpdateRanges();
-      attr.addUpdateRange(0,n*size);
-      attr.needsUpdate=true;
+      lo=n;hi=0;
     }
   };
 }
+
+// The near mesh has a quadratic displacement p + u*(a + (1-u)*b).
+// Include its interior extrema, not just the three sampled key poses.
+// Extra travel follows the motion bounds in people.js for every possible
+// seat, including the independent hand, scarf, head and expression tracks.
+function envelope(mesh,matrix){
+  if(!mesh||!mesh.matrixWorld.equals(identity))return null;
+  const {position:p,_local:l,_arm:a,_bend:b}=mesh.geometry.attributes;
+  if(!p||!l||!a||!b)return null;
+  const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+  const length=(x,y,z)=>Math.sqrt(x*x+y*y+z*z);
+  for(let i=0;i<p.count;i++){
+    let pad=0;
+    const part=l.getW(i)%32;
+    if(part>9.5){
+      const x=Math.abs(l.getX(i)),y=Math.abs(l.getY(i)),z=Math.abs(l.getZ(i));
+      const lid=part===15?((y<=.014?y*1.065:0)+.0011):0;
+      const mouth=part===12?Math.abs(l.getY(i)+.0675)*.49:0;
+      const stretch=length(.17*x+.0015,.065*y+.0036+lid+mouth,.065*z+.0012);
+      // The combined angular travel of both head rotations is <= .412 rad.
+      pad=stretch+.413*(length(x,y,z)+stretch);
+    }
+    for(let j=0;j<3;j++){
+      const origin=p.getComponent(i,j),end=a.getComponent(i,j),bend=b.getComponent(i,j);
+      const t=bend?(end+bend)/(2*bend):0;
+      const mid=t>0&&t<1?t*(end+(1-t)*bend):0;
+      min[j]=Math.min(min[j],origin+Math.min(0,end,mid)-pad);
+      max[j]=Math.max(max[j],origin+Math.max(0,end,mid)+pad);
+    }
+  }
+  // Body sway .041, lean [-.016,.034], jump .064, breathing .0063,
+  // scarf travel .0195/.014. Include a small tolerance for GPU arithmetic.
+  return {x0:min[0]-.047,x1:max[0]+.047,y0:min[1]-.032,y1:max[1]+.096,
+          z0:min[2]-.036,z1:max[2]+.054,matrix};
+}
+const identity=new Matrix4();
+// Transform each plane into the original seat's local space. The support
+// point is the furthest reachable corner towards the visible half-space.
+function outside(box,index,v,distance){
+  const m=box.matrix,k=index*16;
+  const x=m[k]*v.x+m[k+1]*v.y+m[k+2]*v.z;
+  const y=m[k+4]*v.x+m[k+5]*v.y+m[k+6]*v.z;
+  const z=m[k+8]*v.x+m[k+9]*v.y+m[k+10]*v.z;
+  return distance+x*(x<0?box.x0:box.x1)+y*(y<0?box.y0:box.y1)+z*(z<0?box.z0:box.z1)<-.001;
+}
+
+const MARGIN=1.8,SWITCH=17*17,PERSON=1.15*1.15;
+
+// Classify a whole spatial cell first. Only cells straddling a boundary
+// need the exact per-seat tests. Interior cells keep their existing slots.
+function classify(cell,planes,eye){
+  const dx=cell.x-eye.x,dy=cell.y-eye.y,dz=cell.z-eye.z;
+  let mixed=false;
+  if(planes){
+    for(let j=0;j<6;j++){
+      const p=planes[j],v=p.normal;
+      const dist=v.x*cell.x+v.y*(cell.y+.9)+v.z*cell.z+p.constant+MARGIN;
+      const span=Math.abs(v.x)*cell.rx+Math.abs(v.y)*cell.ry+Math.abs(v.z)*cell.rz+1e-6;
+      if(dist < -span)return 0;
+      if(dist<span+MARGIN)mixed=true;
+    }
+  }
+  if(mixed)return -1;
+  const ax=Math.abs(dx),ay=Math.abs(dy),az=Math.abs(dz);
+  const x=Math.max(0,ax-cell.rx),y=Math.max(0,ay-cell.ry),z=Math.max(0,az-cell.rz);
+  if(x*x+z*z+y*y>SWITCH+1e-6)return 2;
+  if(x*x+z*z<PERSON+1e-6&&y<3.000001)return -1;
+  const u=ax+cell.rx,v=ay+cell.ry,w=az+cell.rz;
+  return u*u+v*v+w*w<SWITCH-1e-6?1:-1;
+}
+
 export function spectators(root){
   root.updateMatrixWorld(true);
   const groups=new Map();
@@ -40,58 +138,89 @@ export function spectators(root){
     if(!groups.has(key))groups.set(key,{near:[],far:[]});
     groups.get(key)[type].push(node);
   });
-  const updates=[];
-  const point=new Vector3(),clip=new Matrix4(),frustum=new Frustum();
+  const point=new Vector3(),clip=new Matrix4(),prev=new Matrix4(),frustum=new Frustum();
+  const buckets=new Map(),layers=[];
   let count=0;
   for(const [id,pair] of groups){
     const base=pair.near[0]||pair.far[0],n=base.count;
     if([...pair.near,...pair.far].some(o=>o.count!==n))throw new Error('Unterschiedliche Anzahl bei Zuschauergruppe '+id);
     count+=n;
-    const near=pair.near.map(stream),far=pair.far.map(stream);
-    const loc=new Float32Array(3*n),p=new Vector3();
-    const detail=new Uint32Array(n),distance=new Uint32Array(n);
-    for(let i=0;i<n;++i){
-      p.fromArray(base.instanceMatrix.array,16*i+12).applyMatrix4(base.matrixWorld).toArray(loc,3*i);
+    const initial=pair.far.length?2:1;
+    const near=pair.near.length?stream(pair.near,n,initial===1):null;
+    const far=pair.far.length?stream(pair.far,n,initial===2):null;
+    layers.push({near,far,box:pair.near.length===1?envelope(pair.near[0],near.original):null});
+    for(let i=0;i<n;i++){
+      point.fromArray(base.instanceMatrix.array,16*i+12).applyMatrix4(base.matrixWorld);
+      const x=Math.fround(point.x),y=Math.fround(point.y),z=Math.fround(point.z);
+      const key=Math.floor(x/8)+','+Math.floor(y/6)+','+Math.floor(z/8);
+      let bucket=buckets.get(key);
+      if(!bucket){bucket=[];buckets.set(key,bucket)}
+      bucket.push(x,y,z,layers.length-1,i,initial);
     }
-    updates.push((eye,cutoff,cull)=>{
-      let a=0,b=0;
-      for(let i=0;i<n;++i){
-        // Preserve the full set of shadow casters on shadow-map refreshes.
-        if(cull){
-          point.fromArray(loc,3*i);point.y+=.9;
-          let visible=true;
-          for(let j=0;j<6;j++){
-            if(frustum.planes[j].distanceToPoint(point)<-1.8){visible=false;break}
-          }
-          if(!visible)continue;
-        }
-        const dx=loc[3*i]-eye.x,dy=loc[3*i+1]-eye.y,dz=loc[3*i+2]-eye.z;
-        const horizontal=dx*dx+dz*dz;
-        if(horizontal<1.15*1.15&&Math.abs(dy)<3)continue;
-        if(!far.length||(near.length&&horizontal+dy*dy<cutoff))detail[a++]=i;
-        else distance[b++]=i;
-      }
-      for(const sink of near)sink(detail,a);
-      for(const sink of far)sink(distance,b);
-    });
   }
-  let last=new Vector3(1e8,1e8,1e8),wasClipped=null;
-  const prev=new Matrix4();let refresh;
+  // Store physically adjacent seats next to each other even though the
+  // imported batches are arranged by clothing and pose across the stadium.
+  const positions=new Float32Array(count*3),cells=[],layer=new Uint32Array(count),
+        index=new Uint32Array(count),state=new Uint8Array(count);
+  let at=0;
+  for(const bucket of buckets.values()){
+    const start=at;
+    let x0=Infinity,y0=Infinity,z0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
+    for(let j=0;j<bucket.length;j+=6,at++){
+      const x=bucket[j],y=bucket[j+1],z=bucket[j+2];
+      x0=Math.min(x0,x);y0=Math.min(y0,y);z0=Math.min(z0,z);
+      x1=Math.max(x1,x);y1=Math.max(y1,y);z1=Math.max(z1,z);
+      positions[3*at]=x;positions[3*at+1]=y;positions[3*at+2]=z;
+      layer[at]=bucket[j+3];index[at]=bucket[j+4];state[at]=bucket[j+5];
+    }
+    cells.push({start,end:at,prior:-1,x:(x0+x1)/2,y:(y0+y1)/2,z:(z0+z1)/2,
+      rx:(x1-x0)/2,ry:(y1-y0)/2,rz:(z1-z0)/2});
+  }
+  buckets.clear();
+  let refresh=null;
   return {count,update(camera,refreshShadow){
     camera.updateMatrixWorld();
     clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     if(prev.equals(clip)&&refresh===refreshShadow)return;
     prev.copy(clip);refresh=refreshShadow;
     const eye=camera.position;
-    const cull=eye.y<170&&!refreshShadow;
-    if(!cull&&wasClipped===false&&(eye.y>170&&last.y>170||last.distanceToSquared(eye)<.000001))return;
-    if(cull){
-      camera.updateMatrixWorld();
-      clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-      frustum.setFromProjectionMatrix(clip);
+    // Keep every original caster for shadow rebuilds, including behind us.
+    const planes=!refreshShadow?frustum.setFromProjectionMatrix(clip).planes:null;
+    const pos=positions;
+    for(let h=0;h<cells.length;h++){
+      const cell=cells[h],kind=classify(cell,planes,eye);
+      if(kind!==-1&&cell.prior===kind)continue;
+      cell.prior=kind;
+      for(let i=cell.start;i<cell.end;i++){
+        let next=kind;
+        if(next===-1){
+          const x=pos[3*i],y=pos[3*i+1],z=pos[3*i+2];
+          const dx=x-eye.x,dy=y-eye.y,dz=z-eye.z,r=dx*dx+dz*dz;
+          next=r<PERSON&&Math.abs(dy)<3?0:r+dy*dy<SWITCH?1:2;
+          if(next&&planes)for(let j=0;j<6;j++){
+            const p=planes[j],v=p.normal;
+            const d=v.x*x+v.y*(y+.9)+v.z*z+p.constant;
+            if(d < -MARGIN){next=0;break}
+            if(next===1&&d<0){
+              const box=layers[layer[i]].box;
+              if(box&&outside(box,index[i],v,d-v.y*.9)){next=0;break}
+            }
+          }
+        }
+        const old=state[i];
+        if(next===old)continue;
+        const batch=layers[layer[i]];
+        if(next===1&&!batch.near)next=2;
+        if(next===2&&!batch.far)next=1;
+        if(next===old)continue;
+        const seat=index[i];
+        if(old===1)batch.near.remove(seat);
+        else if(old===2)batch.far.remove(seat);
+        if(next===1)batch.near.add(seat);
+        else if(next===2)batch.far.add(seat);
+        state[i]=next;
+      }
     }
-    wasClipped=cull;
-    last.copy(eye);
-    for(const fn of updates)fn(eye,17*17,cull);
+    for(const batch of layers){batch.near?.finish();batch.far?.finish()}
   }};
 }

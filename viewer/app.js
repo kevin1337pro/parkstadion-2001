@@ -1,3 +1,5 @@
+import {staticView} from './visibility.js';
+let drawVisible;
 import {courtyard} from './court.js';
 let reflection;
 import {localAir,fibres} from './atmosphere.js';
@@ -76,6 +78,7 @@ function motionState(){
  b.setAttribute('aria-pressed',String(playing));
  lastMoment=0;period=0;loopFrames=0;
  if(!runAnimation())clearTimeout(wake);
+ if(mobile&&moving&&runAnimation()){clearTimeout(restoreTimer);moving=false}
  if(!moving&&originalRatio)renderer.setDrawingBufferSize(width,height,ratioForDisplay());
  requestDraw();
 }
@@ -165,6 +168,9 @@ function sharp(){
   requestDraw();
 }
 function move(){
+  // While the stadium is animated, touch gestures and idle frames share
+  // one full animation buffer. Never reallocate it on finger down/up.
+  if(mobile&&runAnimation())return;
   if(!moving){
     moving=true;previousFrame=0;slowFrames=0;
     const scaled=Math.min(originalRatio*.73,Math.sqrt((mobile?840000:1600000)/(width*height)));
@@ -337,7 +343,7 @@ function render(now){
     if(running&&lastMoment){
       const dt=Math.max(.001,(now-lastMoment)*.001);
       loopTime=loopTime+Math.min(dt,.142);
-      if(!moving&&dt<1.6){
+      if(!mobile&&!moving&&dt<1.6){
         period+=dt;loopFrames++;
         if(loopFrames===14){
           const avg=period/loopFrames;
@@ -351,22 +357,26 @@ function render(now){
     }
     lastMoment=running?now:0;
 
-    flags(loopTime);
     audience.update(camera,renderer.shadowMap.needsUpdate);
   }
   drawView(camera,loopTime);
   audioAt(camera,hasCrowd());
-  $('needle').setAttribute('transform','rotate('+toDeg(tour.active?tour.yaw:ctrl.getAzimuthalAngle())+' 21 21)');
+  const heading='rotate('+toDeg(tour.active?tour.yaw:ctrl.getAzimuthalAngle())+' 21 21)';
+  const needle=$('needle');
+  if(needle.getAttribute('transform')!==heading)needle.setAttribute('transform',heading);
   const bar=camera.isOrthographicCamera&&ctrl.getPolarAngle()<.001;
-  $('bar').hidden=!bar;
+  if($('bar').hidden===bar)$('bar').hidden=!bar;
   if(bar){
     const ppm=height*camera.zoom/(2*camera.top);
     const m=[1000,500,250,200,100,50,25,20,10,5,2,1,.5,.2,.1].find(m=>m*ppm<Math.min(126,width*.2))||.1;
-    $('dist').textContent=m.toLocaleString('de-DE')+' m';$('ticks').style.width=m*ppm+'px';
+    const label=m.toLocaleString('de-DE')+' m';
+    if($('dist').textContent!==label)$('dist').textContent=label;
+    $('ticks').style.width=m*ppm+'px';
   }
   clearTimeout(wake);
   if(running&&!queued){
-     wake=setTimeout(requestDraw,Math.max(0,27-(performance.now()-now)));
+     if(mobile)requestDraw();
+     else wake=setTimeout(requestDraw,Math.max(0,27-(performance.now()-now)));
   }
   if(!$('loading').hidden){$('progress').value=1;$('loading').hidden=true}
 }
@@ -411,12 +421,16 @@ function layer(name,pattern,update){
   }
 }
 function drawView(cam,t){
-  if(fans?.visible)pulse(t,night);
+  if(fans?.visible){
+    flags(t,cam,renderer.shadowMap.needsUpdate);
+    pulse(t,night);
+  }
   air?.(cam,t,night,playing||window.recordMatch);
   lights.update(cam,t);
   fieldFx?.update(cam,t,night);
   reflection(cam,night,$('weather').getAttribute('aria-pressed')==='true',siteOn);
-  optics(scene,cam,night,dome);
+  if(drawVisible&&!renderer.shadowMap.needsUpdate)drawVisible(cam,()=>optics(scene,cam,night,dome));
+  else optics(scene,cam,night,dome);
 }
 let noticeTimer;
 function notify(msg){
@@ -670,6 +684,7 @@ async function load(){
   fieldFx=fieldDetail({scene,renderer,model,mobile});
   flags=wavingFlags(model);fibres(model);
   pulse=cheer(fans);air=localAir(scene,renderer,fans);
+  if(mobile)drawVisible=staticView(model,fans);
   complete=true;ready=true;renderer.shadowMap.needsUpdate=true;
   motionState();
   $('stream').hidden=true;

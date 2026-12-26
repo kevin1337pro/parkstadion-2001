@@ -27,7 +27,9 @@ function gauze(scene,hdr){
         mv.xy+=position.xy*phase.yz;
         v=vec3(uv,phase.x);
         strength=smoothstep(8.,30.,-mv.z);
-        gl_Position=projectionMatrix*mv;
+        // All four corners have the same view depth. Cull the whole quad
+        // before rasterization when its additive contribution is zero.
+        gl_Position=strength==0.?vec4(2.,2.,2.,1.):projectionMatrix*mv;
       }`,
     fragmentShader:`
       varying vec3 v;
@@ -39,9 +41,10 @@ function gauze(scene,hdr){
         return mix(mix(rnd(i),rnd(i+vec2(1.,0.)),f.x),mix(rnd(i+vec2(0.,1.)),rnd(i+1.),f.x),f.y);
       }
       void main(){
+        float falloff=1.-smoothstep(.028,.25,dot(v.xy-.5,v.xy-.5));
+        if(falloff==0.){gl_FragColor=vec4(.64,.74,1.,0.);return;}
         vec2 p=v.xy*vec2(4.,2.)+v.z+time*vec2(-.087,-.038);
         float n=noise(p)*.62+noise(2.6*p)*.28+noise(p*6.1)*.1;
-        float falloff=1.-smoothstep(.028,.25,dot(v.xy-.5,v.xy-.5));
         gl_FragColor=vec4(vec3(.64,.74,1.),amp*falloff*strength*smoothstep(.07,.88,n));
       }`
   });

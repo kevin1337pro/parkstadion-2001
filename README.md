@@ -31,6 +31,8 @@ Die Werte umfassen die Modellpakete ohne Startbild, Programm und Ton. Geprüfte 
 
 Die [Ansicht mit Originaltexturen](https://kevin1337pro.github.io/parkstadion-2001/?texturen=4k) verwendet auch auf dem Handy die vorhandenen 4K-Texturen. Sie benötigt viel Grafikspeicher. In der automatischen Handyansicht liefert der Server die zuvor beim Öffnen im Browser berechneten Texturgrößen als verlustfreie WebP- und PNG-Dateien. Die Originaldaten bleiben erhalten. Die Kamera speichert in beiden Modi PNGs in 3840 × 2160.
 
+Auf dem Handy bleibt die Auflösung während der laufenden Zuschaueranimation auch beim Wischen konstant. Der Rundgang prüft die Sichtbarkeit der Zuschauer blockweise und an den Bildrändern für einzelne Personen. Beim Schwenken werden nur die geänderten Plätze im Grafikspeicher aktualisiert. Die Berechnung der Schatten bezieht weiterhin das gesamte Stadion ein.
+
 ## Entwicklung
 
 GitHub Pages veröffentlicht den Ordner `docs` von `main`. Zum lokalen Test aus dem Repository heraus `python3 -m http.server 8000 --directory docs` starten und [localhost](http://localhost:8000/) öffnen.

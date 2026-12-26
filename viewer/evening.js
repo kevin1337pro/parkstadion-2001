@@ -224,11 +224,14 @@ function lightColumn(origin,target,mobile,hdr){
     uniforms:{intensity:{value:hdr?.0069:.02},phase:{value:0},viewGain:{value:1}},
     vertexShader:`
       attribute float stepSize;
+      uniform float phase;
+      flat out vec2 phaseWave;
       varying vec3 local;
       varying float stepWidth;
       varying float height;
       void main(){
         local=position;stepWidth=stepSize;
+        phaseWave=vec2(sin(phase),cos(phase));
         vec4 world=modelMatrix*vec4(position,1.);
         height=world.y;
         gl_Position=projectionMatrix*viewMatrix*world;
@@ -236,15 +239,19 @@ function lightColumn(origin,target,mobile,hdr){
     fragmentShader:`
       varying vec3 local;
       varying float height,stepWidth;
-      uniform float intensity,phase,viewGain;
+      flat in vec2 phaseWave;
+      uniform float intensity,viewGain;
       void main(){
         float z=local.z;
         vec2 uv=local.xy/(vec2(4.4,7.9)+vec2(.36,.257)*z);
         float r2=dot(uv,uv);
+        // Outside the smoothstep support the original additive result is
+        // black. Keep its alpha and the ordinary early depth test intact.
+        if(r2>=1.||height<=1.||z<=0.||z>=137.){gl_FragColor=vec4(0.,0.,0.,1.);return;}
         float beam=exp(-2.05*r2)*(1.-smoothstep(.51,1.,r2));
         // Slight variations from overlapping banks of reflectors.
         float streaks=.955+.031*cos(uv.x*27.+uv.y*1.7)+.014*cos(uv.y*44.+uv.x*2.7);
-        float density=1.+.045*sin(.081*z+local.y*.59+.55*sin(phase))+.021*sin(local.x*.74+.043*z+cos(phase));
+        float density=1.+.045*sin(.081*z+local.y*.59+.55*phaseWave.x)+.021*sin(local.x*.74+.043*z+phaseWave.y);
         float scatter=beam*streaks*density*stepWidth*intensity*viewGain;
         scatter*=smoothstep(.0,3.8,z)*(1.-smoothstep(80.,137.,z))*smoothstep(1.,16.,height);
         scatter/=pow(1.+.041*z,1.52);
