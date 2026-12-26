@@ -20,10 +20,21 @@ Die Modellierung orientiert sich an historischen Aufnahmen und späteren Fotos d
 
 ## Webfassung
 
-Beim ersten Start lädt der Browser rund 171 MB Modelldaten. Für die Darstellung ist WebGL 2 erforderlich. Die Website holt alle eigenen Inhalte vom selben Server. Ton wird erst nach dem Einschalten geladen.
+Westportal, Foyer, Fahrzeuge und Umgebung werden zuerst geladen. Während du dich dort umsiehst, kommen Innenraum und Publikum hinzu. Wenn du bereits eine Perspektive im Stadion auswählst, öffnet sie sich automatisch, sobald sie bereit ist. Tippe auf die kleine Fortschrittsanzeige, um den Wechsel abzubrechen.
+
+| Modellpakete beim ersten Aufruf | Bis zum Westportal | Insgesamt |
+| --- | ---: | ---: |
+| Automatische Handyansicht mit dem bisherigen Texturbudget von 1024 Pixeln | 31,2 MB | 71,0 MB |
+| Vollständige Originaldaten | 72,6 MB | 145,9 MB |
+
+Die Werte umfassen die Modellpakete ohne Startbild, Programm und Ton. Geprüfte Pakete können im Browserspeicher wiederverwendet werden. Die Seite benötigt WebGL 2 und bezieht alle Inhalte vom selben Server. Ton lädt erst beim Einschalten.
+
+Die [Ansicht mit Originaltexturen](https://kevin1337pro.github.io/parkstadion-2001/?texturen=4k) verwendet auch auf dem Handy die vorhandenen 4K-Texturen. Sie benötigt viel Grafikspeicher. In der automatischen Handyansicht liefert der Server die zuvor beim Öffnen im Browser berechneten Texturgrößen als verlustfreie WebP- und PNG-Dateien. Die Originaldaten bleiben erhalten. Die Kamera speichert in beiden Modi PNGs in 3840 × 2160.
+
+## Entwicklung
 
 GitHub Pages veröffentlicht den Ordner `docs` von `main`. Zum lokalen Test aus dem Repository heraus `python3 -m http.server 8000 --directory docs` starten und [localhost](http://localhost:8000/) öffnen.
 
-Der Quellcode des Rundgangs liegt in `viewer`. Für einen neuen Build mit Node.js im Ordner `viewer` zunächst `npm ci` und dann `npm run build` ausführen. Das Skript setzt die GLB-Daten aus den mitgelieferten Paketen in `docs` zusammen und aktualisiert die Webfassung. Die mitgelieferten Pakete sind die Eingabedaten des Builds.
+Der Quellcode des Rundgangs liegt in `viewer`. Für einen neuen Build mit Node.js im Ordner `viewer` zunächst `npm ci` und dann `npm run build` ausführen. Das Skript setzt die GLB-Daten aus den mitgelieferten Paketen in `docs` zusammen und aktualisiert die Webfassung. Die mitgelieferten Pakete und die Zuordnung in `docs/packs.json` sind die Eingabedaten des Builds. Jeder Build prüft per vollständigem Bytevergleich, ob sich die ursprünglichen GLB-Dateien aus den neuen Paketen wiederherstellen lassen. Die Mobiltexturen werden in einem separaten Satz ausgeliefert. Bei Änderungen an den Originaltexturen müssen auch die betroffenen Mobilvarianten aktualisiert werden.
 
 Die Darstellung verwendet [Three.js](docs/THREE-LICENSE.txt).

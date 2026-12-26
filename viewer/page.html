@@ -122,6 +122,18 @@ body.evening header .brand h1,body.evening header .brand .era,body.evening .embl
 .picks button{transition:none}.picks button[aria-pressed=true]:hover{color:white;background:#093e93}#portalStep{font-size:10px;font-weight:650;font-variant-numeric:tabular-nums;opacity:.81;margin-left:auto}#portalStep:empty{display:none}
 header .brand{position:relative;isolation:isolate}header .brand:before{content:"";position:absolute;inset:-22px -24px -16px -23px;background:#eef5fbea;filter:blur(16px);border-radius:24px;z-index:-1}header .brand .era{color:#263f5a}#tips a{color:#124491;text-underline-offset:2px}
 @media(max-width:680px){#tourTip{bottom:calc(var(--edge) + 224px)}}@media(max-height:500px) and (max-width:680px){#tourTip{display:none}}
+#stream{position:fixed;left:var(--offset);top:calc(var(--edge) + 60px);padding:7px 11px 8px;display:flex;align-items:center;gap:12px;border-radius:8px;overflow:hidden;font-size:12px;background:#102441eb;color:#fff;cursor:default;font-weight:550;box-shadow:0 2px 9px #0b1c3629}
+#stream[hidden],#quality[hidden]{display:none}
+#stream:after{content:"";position:absolute;bottom:0;left:0;height:2px;background:#8fc9ff;width:var(--level);transition:width .22s}
+#streamRate{font-variant-numeric:tabular-nums;color:#c4e3ff}
+#stream[data-waiting]{background:#074cae;cursor:pointer}
+#stream[data-waiting]:before{content:"×";font-size:15px;line-height:1}
+#quality{margin:12px 0 16px;font-size:14px}
+#quality a{font-weight:600}
+#quality p{margin:5px 0}
+.tools button:disabled{cursor:default}
+@media(max-width:680px){#stream{top:max(116px,calc(env(safe-area-inset-top) + 99px));font-size:11.5px}}
+@media(max-height:500px){#stream{top:97px;font-size:11px}}
 </style>
 </head>
 <body>
@@ -169,6 +181,7 @@ header .brand{position:relative;isolation:isolate}header .brand:before{content:"
 <button class="icononly" id="guide" title="Bedienung und Bildvergleich" aria-label="Bedienung"><svg class="icon"><use href="#help"/></svg></button>
 <button class="icononly" id="full" title="Vollbild" aria-label="Vollbild" hidden><svg class="icon"><use href="#expand"/></svg></button>
 </div></header>
+<button id="stream" hidden type="button" title="Der Innenraum wird im Hintergrund geladen. Tippen bricht einen vorgemerkten Kamerawechsel ab."><span id="streamLabel">Stadion lädt</span><span id="streamRate"></span></button>
 <div id="tourTip" role="status" hidden><svg class="icon" aria-hidden="true"><use href="#drag"/></svg>Ziehen zum Umschauen</div>
 <footer>
 <div class="orient">
@@ -196,6 +209,7 @@ header .brand{position:relative;isolation:isolate}header .brand:before{content:"
 <button id="compare" aria-pressed="false" title="Kamerastandpunkt der historischen Aufnahme, Taste 9"><svg class="icon"><use href="#lens"/></svg>Blick von der Südkurve · Juli 2001</button>
 <a target="_blank" rel="noopener noreferrer" href="https://commons.wikimedia.org/wiki/File:Parkstadion_gelsenkirchen_2.jpg">Originalaufnahme · Arne Müseler ↗</a>
 </div>
+<div id="quality" hidden><a>Originaltexturen bis 4K öffnen</a><p>Die automatische Größe richtet sich nach dem Gerät. Originalgröße benötigt deutlich mehr Grafikspeicher und lädt die Seite neu.</p></div>
 <dl>
 <dt>Nordblock</dt><dd>Mit N zwischen drei Nahansichten wechseln. Mit dem Mausrad oder zwei Fingern kannst du dir die Gesichter, Schals und Fahnen näher ansehen. Bei leeren Rängen blendet der Nordblock das Publikum ein.</dd>
 <dt>Westportal</dt><dd>Mit W oder „Westportal“ zwischen sieben Blickwinkeln wechseln. L schaltet zwischen Abend und Tag um. Mit Esc zurück zur freien Kamera.</dd>

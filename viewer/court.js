@@ -34,7 +34,7 @@ function shadows(mobile){
   a.needsUpdate=true;a.magFilter=T.LinearFilter;a.minFilter=T.LinearMipmapLinearFilter;a.generateMipmaps=true;
   return a;
 }
-export function courtyard({model,scene,renderer,dome,mobile,fans}){
+export function courtyard({model,scene,renderer,dome,mobile,currentFans}){
  const dark={value:0},probe={value:null},ao={value:shadows(mobile)};
  let last='',cube,reflection;
  const seen=new Set(),skip=[];
@@ -120,12 +120,13 @@ export function courtyard({model,scene,renderer,dome,mobile,fans}){
  return (cam,night,grey,site)=>{
    dark.value=night?1:0;
    if(!cam.isPerspectiveCamera||cam.position.x>-85||cam.position.x<-189||Math.abs(cam.position.z)>54||cam.position.y>40)return;
-   const state=[night,grey,site].join('/');
+   const state=[night,grey,site,!!currentFans()].join('/');
    if(last===state)return;
    if(!cube){
      reflection=new T.WebGLCubeRenderTarget(mobile?128:384,{generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter});
      cube=new T.CubeCamera(.23,12000,reflection);cube.position.set(-134,2.05,0);
    }
+   const fans=currentFans();
    const old=dome.position.clone(),vis=dome.visible,occupied=fans?.visible;
    const dirty=renderer.shadowMap.needsUpdate;
    try{

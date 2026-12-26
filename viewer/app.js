@@ -9,16 +9,16 @@ let optics,fieldFx,audioAt;
 import {cheer} from './cheer.js';
 import {wavingFlags} from './waving.js';
 import {stadiumLights} from './evening.js';
-import {gunzipSync} from './node_modules/three/examples/jsm/libs/fflate.module.js';
+import {entrance as downloadEntrance,nextFrame} from './stream.js';
 import * as T from 'three';
 import {fixedView} from './tour.js';
-import {localTextures,textureBudget} from './textures.js';
+import {textureBudget} from './textures.js';
 import {spectators} from './crowd.js';
 import {stops} from './stops.js';
 import {makeSky} from './sky.js';
 import {panorama,footprint,updateShadows} from './site.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+
 const $=id=>document.getElementById(id);
 const V=(...v)=>new T.Vector3(...v);
 const views=[
@@ -34,7 +34,26 @@ const views=[
 ];
 const toDeg=T.MathUtils.radToDeg,toRad=T.MathUtils.degToRad;
 const mobile=matchMedia('(pointer:coarse)').matches;
-const textureLimit=textureBudget();
+const fullTextures=new URL(location.href).searchParams.get('texturen')==='4k';
+const textureLimit=fullTextures?0:textureBudget();
+let complete=false,requested=null;
+const western=[9,13,14,15,16,17,18];
+function scheduleView(title,action){
+  requested=action;
+  $('streamLabel').textContent=title;
+  $('stream').title='Wechsel zu „'+title+'“ abbrechen';
+  $('stream').dataset.waiting='true';
+  $('tourTip').hidden=true;
+  refreshDock();
+}
+function cancelView(){
+  requested=null;
+  $('streamLabel').textContent='Stadion lädt';
+  $('stream').title='Der Innenraum wird im Hintergrund geladen.';
+  delete $('stream').dataset.waiting;
+}
+function hasCrowd(){return !complete||fans?.visible}
+
 let renderer,scene,camera,ctrl,width,height,queued=false,active=0,model,clean=true,ready=false;
 const sky=new T.HemisphereLight(0xc3dfff,0xe2d6c6,1.72);
 const sun=new T.DirectionalLight(0xffedcd,3.46);
@@ -47,9 +66,10 @@ function runAnimation(){
  return playing&&fans?.visible&&!document.hidden&&!$('tips').open;
 }
 function motionState(){
- if(camera)audioAt?.(camera,fans?.visible);
+ if(camera)audioAt?.(camera,hasCrowd());
  const b=$('motion');
- b.hidden=!fans?.visible;
+ b.hidden=complete&&!fans?.visible;
+ b.disabled=!complete;
  b.querySelector('use').setAttribute('href',playing?'#hold':'#play');
  b.title=playing?'Animation pausieren (P)':'Animation abspielen (P)';
  b.setAttribute('aria-label',b.title);
@@ -155,6 +175,11 @@ function move(){
 }
 let tour,tourCam,orbitCam,tipTimer,refreshDock;
 function showSpot(index){
+  if(!ready)return;
+  if(!complete&&!western.includes(index)){
+    scheduleView(stops[index].name,()=>showSpot(index));return;
+  }
+  if(!complete)cancelView();
   if(!tour.active){
     orbitCam=camera;ctrl.enabled=false;
     camera=tourCam;
@@ -169,6 +194,10 @@ function showSpot(index){
 }
 function leaveTour(restore=true){
   if(!tour?.active)return;
+  if(!complete&&restore){
+    if(requested){cancelView();refreshDock();return}
+    scheduleView('Gesamtansicht',()=>leaveTour());return;
+  }
   tour.leave();ctrl.enabled=true;camera=orbitCam;
   $('tourTip').hidden=true;
   clearTimeout(tipTimer);
@@ -236,6 +265,7 @@ function frame(){
 }
 function go(idx,fromResize=false){
   if(!ready)return;
+  if(!complete&&!fromResize){scheduleView(views[idx].name,()=>go(idx));return}
   leaveTour(false);sharp();
   active=idx;clean=true;
   const v=views[idx],aspect=width/height;
@@ -325,7 +355,7 @@ function render(now){
     audience.update(camera,renderer.shadowMap.needsUpdate);
   }
   drawView(camera,loopTime);
-  audioAt(camera,fans?.visible);
+  audioAt(camera,hasCrowd());
   $('needle').setAttribute('transform','rotate('+toDeg(tour.active?tour.yaw:ctrl.getAzimuthalAngle())+' 21 21)');
   const bar=camera.isOrthographicCamera&&ctrl.getPolarAngle()<.001;
   $('bar').hidden=!bar;
@@ -384,7 +414,7 @@ function drawView(cam,t){
   if(fans?.visible)pulse(t,night);
   air?.(cam,t,night,playing||window.recordMatch);
   lights.update(cam,t);
-  fieldFx.update(cam,t,night);
+  fieldFx?.update(cam,t,night);
   reflection(cam,night,$('weather').getAttribute('aria-pressed')==='true',siteOn);
   optics(scene,cam,night,dome);
 }
@@ -439,7 +469,19 @@ function controls(){
     sequence.splice(1,0,views.length-1);
   }
   $('siteHelp').hidden=!hasSite;
-  layer('toggleBanner',/^Abschiedsgruß/i);
+  $('fans').hidden=false;
+  $('fans').disabled=!complete;
+  $('motion').disabled=!complete;
+  $('stream').onclick=()=>{if(requested)cancelView()};
+  const quality=$('quality');
+  if(textureBudget()||fullTextures){
+    const link=new URL(location.href);
+    if(fullTextures)link.searchParams.delete('texturen');
+    else link.searchParams.set('texturen','4k');
+    quality.querySelector('a').href=link.href;
+    quality.querySelector('a').textContent=fullTextures?'Automatische Texturgröße verwenden':'Originaltexturen bis 4K öffnen';
+    quality.hidden=false;
+  }
   $('evening').onclick=()=>evening(!night);
   $('motion').onclick=()=>{playing=!playing;motionState()};
   $('tips').addEventListener('close',motionState);
@@ -467,7 +509,7 @@ function controls(){
     const cursor=tour.active?closeups.indexOf(tour.spot):-1;
     showSpot(closeups[(cursor+1)%closeups.length]);
   };
-  const entrance=[9,13,14,15,16,17,18];
+  const entrance=western;
   $('portalView').onclick=()=>{
     const cursor=tour.active?entrance.indexOf(tour.spot):-1;
     showSpot(entrance[(cursor+1)%entrance.length]);
@@ -561,85 +603,100 @@ function controls(){
     renderer.shadowMap.needsUpdate=true;requestDraw();
   });
 }
-async function decode(binary){
-  if(binary.offset!==binary.data.length)throw Error('Modell unvollständig');
-  const output=new Uint8Array(binary.expected);
-  if('DecompressionStream' in window){
-    const reader=new Blob([binary.data]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
-    binary.data=null;
-    let pos=0;while(true){
-      const packet=await reader.read();
-      if(packet.done)break;
-      output.set(packet.value,pos);pos+=packet.value.byteLength;
-    }
-    if(pos!==output.byteLength)throw new Error('Daten unvollständig');
-  } else {gunzipSync(binary.data,{out:output})}
-  const file=await localTextures(new GLTFLoader(),textureLimit).parseAsync(output.buffer,'');
-  binary.data=null;
-  return file;
-}
+
 let fans,audience;
-async function load(){
-  const binary=window.stadiumGLB,crowd=window.fansGLB;
-  delete window.stadiumGLB;delete window.fansGLB;delete window.unpack;
-  init();
-  $('message').textContent=textureLimit?'Das Modell wird für dein Gerät vorbereitet …':'Geometrie und Materialien werden vorbereitet …';
-  model=(await decode(binary)).scene;
-  if(crowd){
-    $('message').textContent='Die Ränge werden besetzt …';
-    $('progress').value=.89;
-    const file=await decode(crowd);
-    fans=file.scene;
-    const banners=[];
-    model.traverse(o=>{if(/^Spieltag/i.test(o.userData.name||o.name))banners.push(o)});
-    audience=spectators(fans);
-    const count=audience.count;
-    $('fans').hidden=false;
-    $('fansHelp').hidden=false;
-    $('peopleCount').textContent=count.toLocaleString('de-DE');
-    $('fans').title=(count?count.toLocaleString('de-DE')+' Fans':'Fans')+' ein- oder ausblenden (F)';
-    $('fans').onclick=()=>{
-      fans.visible=!fans.visible;
-      for(const o of banners)o.visible=fans.visible;
-      const cloth=$('toggleBanner');
-      if(!cloth.hidden && (cloth.getAttribute('aria-pressed')==='true')===fans.visible)cloth.click();
-      if(tour.active)tour.raise(fans.visible);
-      $('fans').setAttribute('aria-pressed',String(fans.visible));motionState();
-      renderer.shadowMap.needsUpdate=true;
-      requestDraw();
-    };
-    model.add(fans);
-  }
-  model.traverse(o=>{
+function prepare(node){
+  node.traverse(o=>{
     if(o.isLight)o.visible=false;
-    if(o.isMesh){
-      o.castShadow=true;o.receiveShadow=true;
-      for(const m of [o.material].flat()){
-        if(m.map)m.map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
-        if(m.alphaTest>0 && /Laubwerk|Zweigspitzen/i.test(m.name)){
-          m.side=T.DoubleSide; m.shadowSide=T.DoubleSide;
-          m.alphaToCoverage=true;
-        }
+    if(!o.isMesh)return;
+    o.castShadow=true;o.receiveShadow=true;
+    for(const m of [o.material].flat()){
+      if(m.map)m.map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+      if(m.alphaTest>0 && /Laubwerk|Zweigspitzen/i.test(m.name)){
+        m.side=T.DoubleSide;m.shadowSide=T.DoubleSide;m.alphaToCoverage=true;
       }
     }
   });
+}
+function seatAudience(root){
+  fans=root;
+  prepare(fans);
+  const banners=[];
+  model.traverse(o=>{if(/^Spieltag/i.test(o.userData.name||o.name))banners.push(o)});
+  audience=spectators(fans);
+  const count=audience.count;
+  $('fans').hidden=false;$('fans').disabled=false;
+  $('fansHelp').hidden=false;
+  $('peopleCount').textContent=count.toLocaleString('de-DE');
+  $('fans').title=count.toLocaleString('de-DE')+' Fans ein- oder ausblenden (F)';
+  $('fans').onclick=()=>{
+    fans.visible=!fans.visible;
+    for(const o of banners)o.visible=fans.visible;
+    const cloth=$('toggleBanner');
+    if(!cloth.hidden && (cloth.getAttribute('aria-pressed')==='true')===fans.visible)cloth.click();
+    if(tour.active)tour.raise(fans.visible);
+    $('fans').setAttribute('aria-pressed',String(fans.visible));motionState();
+    renderer.shadowMap.needsUpdate=true;requestDraw();
+  };
+  model.add(fans);
+  layer('toggleBanner',/^Abschiedsgruß/i);
+  $('bannerHelp').hidden=$('toggleBanner').hidden;
+  if(!$('toggleBanner').hidden)$('toggleBanner').click();
+}
+async function load(){
+  const link=location.hash.toLowerCase(),startInside=['#nordkurve','#stadion'].includes(link);
+  init();
+  const data=await downloadEntrance(textureLimit,startInside);
+  model=data.model;prepare(model);
   scene.add(model);model.updateMatrixWorld(true);
-  $('progress').value=.95;
-  reflection=courtyard({model,renderer,scene,dome,mobile,fans});
+  reflection=courtyard({model,renderer,scene,dome,mobile,currentFans:()=>fans});
   lights=stadiumLights({scene,renderer,model,sun,sky,fill,dome,mobile});
-  fieldFx=fieldDetail({scene,renderer,model,mobile});
-  flags=wavingFlags(model);
-  fibres(model);
-  if(fans){pulse=cheer(fans);air=localAir(scene,renderer,fans)}
   controls();
-  const link=location.hash.toLowerCase();
-  evening(!['#tag','#autos','#foyer','#schranke','#eingang'].includes(link));motionState();
-  if(fans?.visible&&!$('toggleBanner').hidden)$('toggleBanner').click();
-  ready=true;go(0);
-  if(link!=='#stadion')showSpot(({'#autos':13,'#eingang':15,'#foyer':17,'#schranke':18,'#nordkurve':12})[link]??9);
+  evening(!['#tag','#autos','#foyer','#schranke','#eingang'].includes(link));
+  motionState();
+  if(!startInside){
+    $('progress').value=.97;
+    ready=true;go(0,true);
+    showSpot(({'#autos':13,'#eingang':15,'#foyer':17,'#schranke':18})[link]??9);
+    document.body.dataset.ready='west';
+    await nextFrame();
+    await nextFrame();
+  }
+  const [inside,root]=await data.fill();
+  for(const node of inside){prepare(node);model.add(node)}
+  lights.include(inside);
+  seatAudience(root);
+  model.updateMatrixWorld(true);
+  fieldFx=fieldDetail({scene,renderer,model,mobile});
+  flags=wavingFlags(model);fibres(model);
+  pulse=cheer(fans);air=localAir(scene,renderer,fans);
+  complete=true;ready=true;renderer.shadowMap.needsUpdate=true;
+  motionState();
+  $('stream').hidden=true;
+  if(startInside){
+    fit();
+    go(0);
+    if(link==='#nordkurve')showSpot(12);
+  }else if(requested){
+    const action=requested;cancelView();action();
+  }
+  requestDraw();
+  await nextFrame();
+  document.body.dataset.ready='full';
+  window.dispatchEvent(new Event('parkstadion:ready'));
 }
 load().catch(e=>{
-  $('progress').hidden=true;
-  $('message').textContent='Die 3D-Ansicht konnte nicht geladen werden. Öffne die vollständige Datei in einem aktuellen Browser mit aktiviertem WebGL 2. '+e.message;
   console.error(e);
+  if($('loading').hidden){
+    const retry=$('stream');
+    retry.hidden=false;retry.dataset.waiting='true';
+    $('streamLabel').textContent='Laden unterbrochen';
+    $('streamRate').textContent='Neu laden';
+    retry.title='Download erneut starten';
+    retry.onclick=()=>location.reload();
+    return;
+  }
+  window.parkFailure(e.isTransfer?e.message:/webgl|context/i.test(e.message)?
+    'Für die 3D-Ansicht wird WebGL 2 benötigt. Bitte verwende einen aktuellen Browser mit aktivierter Hardwarebeschleunigung.':
+    'Das Modell konnte nicht geöffnet werden. Schließe bei Bedarf andere Tabs und versuche es erneut.');
 });

@@ -423,10 +423,7 @@ export function stadiumLights({scene,renderer,model,sun,sky,fill,dome,mobile}){
     const lit=base.clone().multiply(new T.Color(r,g,b));
     edits.push(enabled=>m.color.copy(enabled?lit:base));
   }
-  model.traverse(o=>{
-    const name=o.userData.name||o.name;
-    if(/^Flutlicht[ _]*\|/.test(name)&&!o.isMesh)masts.push(o);
-    if(!o.isMesh)return;
+  function adjust(o){
     for(const m of [o.material].flat()){
       if(/^Rasen.*Mähstreifen/i.test(m.name))filter(m,.607,.919,.875);
       if(/^Tartan.*Granulat/i.test(m.name))filter(m,.866,.823,.835);
@@ -440,6 +437,12 @@ export function stadiumLights({scene,renderer,model,sun,sky,fill,dome,mobile}){
       if(/Transluzenter Obergaden/i.test(m.name))tune(m,0xffc887,.71);
       if(/Laubwerk.*Zweigspitzen/i.test(m.name))tune(m,null,.18);
     }
+  }
+  model.traverse(o=>{
+    const name=o.userData.name||o.name;
+    if(/^Flutlicht[ _]*\|/.test(name)&&!o.isMesh)masts.push(o);
+    if(!o.isMesh)return;
+    adjust(o);
     const group=o.parent?.userData.name||o.parent?.name||'';
     const key=o.material.name;
     let size=0;
@@ -500,6 +503,11 @@ export function stadiumLights({scene,renderer,model,sun,sky,fill,dome,mobile}){
   if(ways)system.add(ways);
   const land=model.children.find(obj=>/^Umfeld[ _]*\|/.test(obj.userData.name||obj.name));
   return {
+    include(nodes){
+      const start=edits.length;
+      for(const node of nodes)node.traverse(o=>{if(o.isMesh)adjust(o)});
+      if(on)for(const apply of edits.slice(start))apply(true);
+    },
     set(enabled){
       enabled=!!enabled;
       if(enabled===on)return;
