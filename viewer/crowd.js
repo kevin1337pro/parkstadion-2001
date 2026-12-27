@@ -1,3 +1,4 @@
+import {roofCover} from './roof.js';
 import {Vector3,Matrix4,Frustum,DynamicDrawUsage} from 'three';
 
 function dirty(attr,lo,hi) {
@@ -25,8 +26,30 @@ function stream(meshes,n,full) {
       channels.push({attr,original:attr.array.slice()});
     }
   }
+  // Most changes are sparse: merge neighbouring writes, cap range count
+  // on large camera jumps, preserve pending uploads from other cameras.
+  const bits=new Uint32Array((n+31)>>5);
+  function sparse(attr,lo,end){
+    if(end-lo<96||attr.updateRanges.length){dirty(attr,lo,end);return}
+    const size=attr.itemSize;
+    let first=lo,last=lo;
+    for(let word=lo>>5;word<=(end-1)>>5;word++){
+      let rest=bits[word];
+      while(rest){
+        const i=(word<<5)+31-Math.clz32(rest&-rest);
+        if(i>=end)break;
+        if(i-last>63){
+          if(attr.updateRanges.length>=5){dirty(attr,lo,end);return}
+          attr.addUpdateRange(first*size,(last-first+1)*size);first=i;
+        }
+        last=i;rest&=rest-1;
+      }
+    }
+    attr.addUpdateRange(first*size,(last-first+1)*size);attr.needsUpdate=true;
+  }
   let count=full?n:0,lo=n,hi=0,previous=-1;
   function write(at,id){
+    bits[at>>5]|=1<<(at&31);
     ids[at]=id;slot[id]=at;
     if(at<lo)lo=at;
     if(at>=hi)hi=at+1;
@@ -49,9 +72,9 @@ function stream(meshes,n,full) {
       for(const m of meshes){m.count=count;m.visible=count>0}
       if(lo<count&&hi>lo){
         const end=Math.min(hi,count);
-        for(const channel of channels)dirty(channel.attr,lo,end);
+        for(const channel of channels)sparse(channel.attr,lo,end);
       }
-      lo=n;hi=0;
+      bits.fill(0);lo=n;hi=0;
     }
   };
 }
@@ -126,7 +149,8 @@ function classify(cell,planes,eye){
   return u*u+v*v+w*w<SWITCH-1e-6?1:-1;
 }
 
-export function spectators(root){
+export function spectators(root,model){
+  const roof=roofCover(model);
   root.updateMatrixWorld(true);
   const groups=new Map();
   root.traverse(node=>{
@@ -177,22 +201,27 @@ export function spectators(root){
       rx:(x1-x0)/2,ry:(y1-y0)/2,rz:(z1-z0)/2});
   }
   buckets.clear();
-  let refresh=null;
-  return {count,update(camera,refreshShadow){
+  let refresh=null,covered=false;
+  return {count,update(camera,refreshShadow,overview=false){
     camera.updateMatrixWorld();
     clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-    if(prev.equals(clip)&&refresh===refreshShadow)return;
+    const test=!!(overview&&!refreshShadow&&roof?.begin(camera));
+    if(prev.equals(clip)&&refresh===refreshShadow&&covered===test)return;
+    covered=test;
     prev.copy(clip);refresh=refreshShadow;
     const eye=camera.position;
     // Keep every original caster for shadow rebuilds, including behind us.
     const planes=!refreshShadow?frustum.setFromProjectionMatrix(clip).planes:null;
     const pos=positions;
     for(let h=0;h<cells.length;h++){
-      const cell=cells[h],kind=classify(cell,planes,eye);
+      const cell=cells[h];
+      const base=classify(cell,planes,eye);
+      let kind=base;
+      if(test&&kind!==0){const occluded=roof.cell(cell);if(occluded!==2)kind=occluded}
       if(kind!==-1&&cell.prior===kind)continue;
       cell.prior=kind;
       for(let i=cell.start;i<cell.end;i++){
-        let next=kind;
+        let next=kind===-1?base:kind;
         if(next===-1){
           const x=pos[3*i],y=pos[3*i+1],z=pos[3*i+2];
           const dx=x-eye.x,dy=y-eye.y,dz=z-eye.z,r=dx*dx+dz*dz;
@@ -207,6 +236,7 @@ export function spectators(root){
             }
           }
         }
+        if(test&&kind===-1&&next===2&&roof.hidden(pos[3*i],pos[3*i+1],pos[3*i+2]))next=0;
         const old=state[i];
         if(next===old)continue;
         const batch=layers[layer[i]];

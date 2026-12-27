@@ -142,8 +142,12 @@ async function build(){
  const app=read('app.js');
  const ambience=replace(read('ambience.js'),/const bytes=Uint8Array\.from\(atob\(document\.getElementById\('soundData'\)\.textContent\),s=>s\.charCodeAt\(0\)\);/,
    `const response=await fetch('./${mp3}');if(!response.ok)throw Error('Stadionton nicht verfügbar');const bytes=new Uint8Array(await response.arrayBuffer());`);
+ const worker=asset('parkstadion','js',(await esbuild.build({
+    entryPoints:[path.join(viewer,'cloth-worker.js')],bundle:true,write:false,
+    target:['safari15.4','chrome96','firefox101'],format:'iife',minify:true
+ })).outputFiles[0].contents);
  const js=(await esbuild.build({
-    define:{MODEL_PACKS:JSON.stringify(models)},
+    define:{MODEL_PACKS:JSON.stringify(models),CLOTH_WORKER_URL:JSON.stringify('./'+worker)},
     stdin:{contents:app,resolveDir:viewer,sourcefile:'app.js'},bundle:true,write:false,
     target:['safari15.4','chrome96','firefox101'],format:'iife',minify:true,legalComments:'inline',charset:'utf8',
     plugins:[{name:'public-sound',setup(b){b.onLoad({filter:/[/\\]ambience\.js$/},()=>({contents:ambience,resolveDir:viewer,loader:'js'}))}}]

@@ -1,5 +1,6 @@
 import {staticView} from './visibility.js';
-let drawVisible;
+import {overview} from './overview.js';
+let drawVisible,drawOverview;
 import {courtyard} from './court.js';
 let reflection;
 import {localAir,fibres} from './atmosphere.js';
@@ -357,7 +358,7 @@ function render(now){
     }
     lastMoment=running?now:0;
 
-    audience.update(camera,renderer.shadowMap.needsUpdate);
+    audience.update(camera,renderer.shadowMap.needsUpdate,mobile&&!tour.active&&active===0);
   }
   drawView(camera,loopTime);
   audioAt(camera,hasCrowd());
@@ -421,15 +422,19 @@ function layer(name,pattern,update){
   }
 }
 function drawView(cam,t){
+  const wide=drawOverview&&cam===camera&&!tour.active&&active===0&&!renderer.shadowMap.needsUpdate&&
+    cam.position.lengthSq()>260*260&&cam.position.y>48;
   if(fans?.visible){
-    flags(t,cam,renderer.shadowMap.needsUpdate);
+    flags(t,cam,renderer.shadowMap.needsUpdate,wide&&runAnimation());
     pulse(t,night);
   }
   air?.(cam,t,night,playing||window.recordMatch);
   lights.update(cam,t);
   fieldFx?.update(cam,t,night);
   reflection(cam,night,$('weather').getAttribute('aria-pressed')==='true',siteOn);
-  if(drawVisible&&!renderer.shadowMap.needsUpdate)drawVisible(cam,()=>optics(scene,cam,night,dome));
+  if(wide){
+    drawOverview(cam,night,()=>optics(scene,cam,night,dome));
+  }else if(drawVisible&&!renderer.shadowMap.needsUpdate)drawVisible(cam,()=>optics(scene,cam,night,dome));
   else optics(scene,cam,night,dome);
 }
 let noticeTimer;
@@ -637,7 +642,7 @@ function seatAudience(root){
   prepare(fans);
   const banners=[];
   model.traverse(o=>{if(/^Spieltag/i.test(o.userData.name||o.name))banners.push(o)});
-  audience=spectators(fans);
+  audience=spectators(fans,mobile?model:null);
   const count=audience.count;
   $('fans').hidden=false;$('fans').disabled=false;
   $('fansHelp').hidden=false;
@@ -684,7 +689,7 @@ async function load(){
   fieldFx=fieldDetail({scene,renderer,model,mobile});
   flags=wavingFlags(model);fibres(model);
   pulse=cheer(fans);air=localAir(scene,renderer,fans);
-  if(mobile)drawVisible=staticView(model,fans);
+  if(mobile){drawVisible=staticView(model,fans);drawOverview=overview(scene,model,fans)}
   complete=true;ready=true;renderer.shadowMap.needsUpdate=true;
   motionState();
   $('stream').hidden=true;

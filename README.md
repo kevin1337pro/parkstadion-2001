@@ -33,6 +33,8 @@ Die [Ansicht mit Originaltexturen](https://kevin1337pro.github.io/parkstadion-20
 
 Auf dem Handy bleibt die Auflösung während der laufenden Zuschaueranimation auch beim Wischen konstant. Der Rundgang prüft die Sichtbarkeit der Zuschauer blockweise und an den Bildrändern für einzelne Personen. Beim Schwenken werden nur die geänderten Plätze im Grafikspeicher aktualisiert. Die Berechnung der Schatten bezieht weiterhin das gesamte Stadion ein.
 
+In der [mobilen Gesamtansicht](https://kevin1337pro.github.io/parkstadion-2001/#stadion) zeichnet der Browser kleine, gleichartig beleuchtete Bauteile gemeinsam. Die 43 Fahnen bewegen sich nach demselben Stoffmodell wie in der Nahansicht. Ein Web Worker berechnet ihre Bewegungen parallel zur Kamerasteuerung. Wenn der Browser diese Funktion blockiert, übernimmt der Hauptthread die Berechnung. Zuschauer unter dem Westdach werden nur dann übersprungen, wenn eine geschlossene Dachfläche ihre gesamte Bewegung verdeckt.
+
 ## Entwicklung
 
 GitHub Pages veröffentlicht den Ordner `docs` von `main`. Zum lokalen Test aus dem Repository heraus `python3 -m http.server 8000 --directory docs` starten und [localhost](http://localhost:8000/) öffnen.
