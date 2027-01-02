@@ -1,6 +1,7 @@
 import {staticView} from './visibility.js';
 import {overview} from './overview.js';
-let drawVisible,drawOverview;
+import {westCover} from './west.js';
+let drawVisible,drawOverview,west;
 import {courtyard} from './court.js';
 let reflection;
 import {localAir,fibres} from './atmosphere.js';
@@ -80,7 +81,7 @@ function motionState(){
  lastMoment=0;period=0;loopFrames=0;
  if(!runAnimation())clearTimeout(wake);
  if(mobile&&moving&&runAnimation()){clearTimeout(restoreTimer);moving=false}
- if(!moving&&originalRatio)renderer.setDrawingBufferSize(width,height,ratioForDisplay());
+ if(!moving&&originalRatio)sizeCanvas();
  requestDraw();
 }
 function ratioForDisplay(){
@@ -161,11 +162,18 @@ function init(){
   fit();
 }
 let originalRatio=1,moving=false,restoreTimer=0,previousFrame=0,slowFrames=0;
+const viewport=new T.Vector2();
+function sizeCanvas(){
+  const ratio=ratioForDisplay();
+  renderer.getSize(viewport);
+  if(viewport.x!==width||viewport.y!==height||renderer.getPixelRatio()!==ratio)
+    renderer.setDrawingBufferSize(width,height,ratio);
+}
 function sharp(){
   clearTimeout(restoreTimer);
   if(!moving)return;
   moving=false;
-  renderer.setDrawingBufferSize(width,height,ratioForDisplay());
+  sizeCanvas();
   requestDraw();
 }
 function move(){
@@ -180,7 +188,7 @@ function move(){
   clearTimeout(restoreTimer);
   restoreTimer=setTimeout(sharp,210);
 }
-let tour,tourCam,orbitCam,tipTimer,refreshDock;
+let tour,tourCam,orbitCam,tipTimer,refreshDock,refitOrbit=false;
 function showSpot(index){
   if(!ready)return;
   if(!complete&&!western.includes(index)){
@@ -209,7 +217,10 @@ function leaveTour(restore=true){
   $('tourTip').hidden=true;
   clearTimeout(tipTimer);
   sharp();
-  if(restore){refreshDock();fit()}
+  if(restore){
+    refreshDock();
+    if(refitOrbit)fit();else requestDraw();
+  }
 }
 function toggleTour(){
   if(tour.active)leaveTour();
@@ -223,8 +234,9 @@ function fit(){
   const ratio=Math.min(Math.max(devicePixelRatio||1,mobile?1.2:1.75),mobile?1.7:2,Math.sqrt((mobile?2500000:renderer._parkHDR?8294400:4800000)/(width*height)));
   moving=false;clearTimeout(restoreTimer);
   originalRatio=ratio;
-  renderer.setDrawingBufferSize(width,height,ratioForDisplay());
-  if(tour?.active){tour.fit();return}
+  sizeCanvas();
+  if(tour?.active){refitOrbit=true;tour.fit();return}
+  refitOrbit=false;
   if(!camera)return;
   if(clean || views[active].plan && ctrl.getPolarAngle()<.0001 && camera.zoom===1) {go(active,true);return}
   if(camera.isPerspectiveCamera) camera.aspect=width/height;
@@ -274,7 +286,7 @@ function go(idx,fromResize=false){
   if(!ready)return;
   if(!complete&&!fromResize){scheduleView(views[idx].name,()=>go(idx));return}
   leaveTour(false);sharp();
-  active=idx;clean=true;
+  active=idx;clean=true;refitOrbit=false;
   const v=views[idx],aspect=width/height;
   if(v.area&&!siteOn&&!fromResize)$('toggleLand').click();
   ctrl?.dispose();
@@ -334,12 +346,15 @@ function render(now){
   const extent=camera.isOrthographicCamera?camera.top*2/camera.zoom:ctrl.getDistance();
   const distant=siteOn&&!tour.active&&(extent>(wideShadows?550:660)||Math.hypot(ctrl.target.x,ctrl.target.z)>(wideShadows?125:178));
   if(distant!==wideShadows){
-    wideShadows=distant;updateShadows(sun,distant,mobile);renderer.shadowMap.needsUpdate=true;
+    wideShadows=distant;updateShadows(sun,distant,mobile);
+    // Only the sun's shadow camera moves. The four towers keep their maps.
+    if(sun.castShadow)renderer.shadowMap.needsUpdate=true;
   }
   dome.position.copy(camera.position);
   dome.visible=camera.isPerspectiveCamera;
   scene.fog.density=camera.isOrthographicCamera?0:.00091/(1.+Math.pow(camera.position.y*.009,1.9));
   const running=runAnimation();
+  const behindWall=!renderer.shadowMap.needsUpdate&&west?.(camera);
   if(fans?.visible){
     if(running&&lastMoment){
       const dt=Math.max(.001,(now-lastMoment)*.001);
@@ -350,7 +365,7 @@ function render(now){
           const avg=period/loopFrames;
           if(avg>.072&&liveScale>.68){
              liveScale=Math.max(.60,liveScale*.806);
-             renderer.setDrawingBufferSize(width,height,ratioForDisplay());
+             sizeCanvas();
           }
           loopFrames=0;period=0;
         }
@@ -358,9 +373,9 @@ function render(now){
     }
     lastMoment=running?now:0;
 
-    audience.update(camera,renderer.shadowMap.needsUpdate,mobile&&!tour.active&&active===0);
+    if(!behindWall)audience.update(camera,renderer.shadowMap.needsUpdate,mobile);
   }
-  drawView(camera,loopTime);
+  drawView(camera,loopTime,behindWall);
   audioAt(camera,hasCrowd());
   const heading='rotate('+toDeg(tour.active?tour.yaw:ctrl.getAzimuthalAngle())+' 21 21)';
   const needle=$('needle');
@@ -421,19 +436,33 @@ function layer(name,pattern,update){
     renderer.shadowMap.needsUpdate=true;requestDraw();
   }
 }
-function drawView(cam,t){
-  const wide=drawOverview&&cam===camera&&!tour.active&&active===0&&!renderer.shadowMap.needsUpdate&&
+function drawView(cam,t,behindWall=false){
+  const interactive=drawOverview&&cam===camera&&!renderer.shadowMap.needsUpdate;
+  const wide=interactive&&!tour.active&&
     cam.position.lengthSq()>260*260&&cam.position.y>48;
-  if(fans?.visible){
-    flags(t,cam,renderer.shadowMap.needsUpdate,wide&&runAnimation());
+  if(fans?.visible&&!behindWall){
+    flags(t,cam,renderer.shadowMap.needsUpdate,interactive&&runAnimation());
     pulse(t,night);
   }
   air?.(cam,t,night,playing||window.recordMatch);
   lights.update(cam,t);
   fieldFx?.update(cam,t,night);
   reflection(cam,night,$('weather').getAttribute('aria-pressed')==='true',siteOn);
-  if(wide){
-    drawOverview(cam,night,()=>optics(scene,cam,night,dome));
+  if(interactive){
+    // Hide only during the camera pass. Keep the clock, atmosphere, audio,
+    // layer controls, reflection probe and all shadow casters independent.
+    const hide=behindWall&&fans?.visible;
+    if(hide){
+      fans.visible=false;
+      for(const banner of banners)banner.visible=false;
+    }
+    try{drawOverview(cam,night,()=>optics(scene,cam,night,dome),wide?null:drawVisible,behindWall)}
+    finally{
+      if(hide){
+        fans.visible=true;
+        for(const banner of banners)banner.visible=true;
+      }
+    }
   }else if(drawVisible&&!renderer.shadowMap.needsUpdate)drawVisible(cam,()=>optics(scene,cam,night,dome));
   else optics(scene,cam,night,dome);
 }
@@ -480,7 +509,7 @@ function controls(){
   model.traverse(o=>{if(named.test(o.userData.name||o.name))hasSite=true});
   layer('toggleLand',/^(Umfeld|Berger[ _]+Feld)[ _]*\|/i,on=>{
     siteOn=on&&hasSite;foot.visible=!siteOn;siteFoot.visible=siteOn;
-    if(!on&&views[active].area&&ready){if(tour?.active){active=0;clean=true}else go(0)}
+    if(!on&&views[active].area&&ready){if(tour?.active){active=0;clean=true;refitOrbit=true}else go(0)}
   });
   const sequence=views.map((v,i)=>i);
   if(hasSite){
@@ -542,13 +571,23 @@ function controls(){
     $('parts').append(b);
   });
   const tourSequence=[0,1,2,3,4,5,6,7,8,...entrance,10,11,12];
-  let fixedDock;
+  const menus=[sequence.map(i=>new Option(views[i].name,String(i))),
+    tourSequence.map(i=>new Option(stops[i].name,String(i)))];
+  const buttons=[new Map(),new Map()];
+  for(const el of $('parts').children){
+    const fixed='stop' in el.dataset;
+    buttons[+fixed].set(+(fixed?el.dataset.stop:el.dataset.view),el);
+    el.setAttribute('aria-pressed','false');
+  }
+  let fixedDock,pressed;
   refreshDock=()=>{
     const fixed=tour.active;
     if(fixedDock!==fixed){
       fixedDock=fixed;
-      $('views').replaceChildren();
-      for(const i of fixed?tourSequence:sequence)$('views').add(new Option((fixed?stops:views)[i].name,String(i)));
+      $('views').replaceChildren(...menus[+fixed]);
+      for(const el of buttons[0].values())el.hidden=fixed;
+      for(const el of buttons[1].values())el.hidden=!fixed;
+      document.body.classList.toggle('tourOn',fixed);
       $('tour').setAttribute('aria-pressed',String(fixed));
       $('tour').title=fixed?'Rundblick verlassen (Esc)':'Rundblick auf Augenhöhe starten (R)';
       $('tour').querySelector('use').setAttribute('href',fixed?'#close':'#eye');
@@ -560,7 +599,6 @@ function controls(){
       }
     }
     const idx=fixed?tour.spot:active;
-    document.body.classList.toggle('tourOn',fixed);
     const inBlock=fixed&&closeups.includes(idx);
     $('blockView').setAttribute('aria-pressed',String(inBlock));
     const west=fixed?entrance.indexOf(idx):-1;
@@ -570,10 +608,11 @@ function controls(){
     $('blockView').title=inBlock?'Nächster Blick im Stehblock (N)':'Nahansicht der Nordkurve (N)';
     $('views').value=String(idx);
     $('compare').setAttribute('aria-pressed',String(!fixed&&!!views[active].extra));
-    for(const el of $('parts').children){
-      const field=fixed?'stop':'view';
-      el.hidden=!(field in el.dataset);
-      el.setAttribute('aria-pressed',String(+el.dataset[field]===idx));
+    const button=buttons[+fixed].get(idx);
+    if(pressed!==button){
+      pressed?.setAttribute('aria-pressed','false');
+      button?.setAttribute('aria-pressed','true');
+      pressed=button;
     }
   };
   $('views').onchange=e=>{(tour.active?showSpot:go)(+e.target.value);e.target.blur()};
@@ -624,6 +663,7 @@ function controls(){
 }
 
 let fans,audience;
+const banners=[];
 function prepare(node){
   node.traverse(o=>{
     if(o.isLight)o.visible=false;
@@ -640,10 +680,10 @@ function prepare(node){
 function seatAudience(root){
   fans=root;
   prepare(fans);
-  const banners=[];
   model.traverse(o=>{if(/^Spieltag/i.test(o.userData.name||o.name))banners.push(o)});
   audience=spectators(fans,mobile?model:null);
   const count=audience.count;
+  if(mobile&&count===62004)west=westCover(model);
   $('fans').hidden=false;$('fans').disabled=false;
   $('fansHelp').hidden=false;
   $('peopleCount').textContent=count.toLocaleString('de-DE');
@@ -661,6 +701,48 @@ function seatAudience(root){
   layer('toggleBanner',/^Abschiedsgruß/i);
   $('bannerHelp').hidden=$('toggleBanner').hidden;
   if(!$('toggleBanner').hidden)$('toggleBanner').click();
+}
+// Warm only the shader families that the entrance often cannot see.
+// Work in small idle slices. This never changes the active camera, draws
+// hidden geometry or waits on a compiler before accepting user input.
+function prepareViews(){
+  const todo=new Map(),mode=night;
+  scene.traverse(mesh=>{
+    const a=mesh.geometry?.attributes;
+    if(!a)return;
+    const material=mesh.material;
+    if(mesh.isInstancedMesh)todo.set(a._arm?(a._local?'near':'far'):'goal',mesh);
+    else if(a.root)todo.set('grass',mesh);
+    else if(/Genähter Fahnenstoff|Anzeigematrix|Schalterglas/.test(material?.name))
+      todo.set(material.name,mesh);
+    if(a.surfaceId){
+      const m=mesh.material[0];
+      if(!renderer.properties.get(m).currentProgram)
+        todo.set(m.customProgramCacheKey()+'/'+m.side+'/'+!!m.map,mesh);
+    }
+  });
+  const pending=[...todo.values()].filter(mesh=>{
+    const m=Array.isArray(mesh.material)?mesh.material[0]:mesh.material;
+    return !renderer.properties.get(m).currentProgram;
+  });
+  function schedule(){
+    if(!pending.length)return;
+    if(window.requestIdleCallback)requestIdleCallback(warm,{timeout:160});
+    else setTimeout(warm,32);
+  }
+  function warm(){
+    if(night!==mode||document.hidden||renderer.getContext().isContextLost())return;
+    if(!renderer.shadowMap.needsUpdate){
+      const mesh=pending.shift();
+      const m=Array.isArray(mesh.material)?mesh.material[0]:mesh.material;
+      if(!renderer.properties.get(m).currentProgram){
+        if(m.map)renderer.initTexture(m.map);
+        renderer.compileAsync(mesh,camera,scene).catch(()=>{});
+      }
+    }
+    schedule();
+  }
+  schedule();
 }
 async function load(){
   const link=location.hash.toLowerCase(),startInside=['#nordkurve','#stadion'].includes(link);
@@ -689,7 +771,14 @@ async function load(){
   fieldFx=fieldDetail({scene,renderer,model,mobile});
   flags=wavingFlags(model);fibres(model);
   pulse=cheer(fans);air=localAir(scene,renderer,fans);
-  if(mobile){drawVisible=staticView(model,fans);drawOverview=overview(scene,model,fans)}
+  if(mobile){
+    // All GLB transforms are fixed. Flags animate their vertex buffers,
+    // fans their instance data. Lights and the camera remain independent.
+    model.traverse(o=>{o.matrixAutoUpdate=false});
+    scene.matrixAutoUpdate=false;
+    drawVisible=staticView(model,fans);
+    drawOverview=overview(scene,model,fans);
+  }
   complete=true;ready=true;renderer.shadowMap.needsUpdate=true;
   motionState();
   $('stream').hidden=true;
@@ -704,6 +793,7 @@ async function load(){
   await nextFrame();
   document.body.dataset.ready='full';
   window.dispatchEvent(new Event('parkstadion:ready'));
+  if(mobile)requestAnimationFrame(prepareViews);
 }
 load().catch(e=>{
   console.error(e);

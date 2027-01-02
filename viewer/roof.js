@@ -25,11 +25,14 @@ function panelsOf(mesh){
 // Projecting either triangle from the eye gives a cone. If the projection
 // is convex and the two triangles share their diagonal, their union fills
 // all four edge planes. Skip edge-on/folded panels, never fill a gap.
-function project(panel,eye){
+function project(panel,eye,parallel){
   const p=panel.points,d=panel.planes;
   for(let j=0;j<4;j++){
     const a=p[j],b=p[(j+1)&3],c=p[(j+2)&3],e=p[(j+3)&3];
-    const ax=a.x-eye.x,ay=a.y-eye.y,az=a.z-eye.z;
+    // With an orthographic lens all silhouette rays are parallel.
+    const ax=parallel?parallel[2]:a.x-eye.x;
+    const ay=parallel?parallel[6]:a.y-eye.y;
+    const az=parallel?parallel[10]:a.z-eye.z;
     const bx=b.x-a.x,by=b.y-a.y,bz=b.z-a.z;
     const x=ay*bz-az*by,y=az*bx-ax*bz,z=ax*by-ay*bx;
     const side=x*(c.x-a.x)+y*(c.y-a.y)+z*(c.z-a.z);
@@ -54,7 +57,8 @@ export function roofCover(model){
   let left,right,front,back;
   return {
     begin(camera){
-      if(!camera.isPerspectiveCamera||camera.position.y<50||camera.parent)return false;
+      const parallel=camera.isOrthographicCamera?camera.matrixWorldInverse.elements:null;
+      if(camera.parent||camera.position.y<50||(parallel?parallel[6]<.2:!camera.isPerspectiveCamera))return false;
       for(let node=mesh;node;node=node.parent)if(!node.visible)return false;
       const mat=mesh.material;
       if(!mat.visible||mat.transparent||mat.alphaTest||mat.clippingPlanes?.length||mat.side!==2||
@@ -67,12 +71,13 @@ export function roofCover(model){
         for(const p of panel.points){
           // A near-clipped panel cannot reliably obscure a whole silhouette.
           if(v[2]*p.x+v[6]*p.y+v[10]*p.z+v[14]>=-camera.near-.1){clipped=true;break}
-          const s=eye.y/(eye.y-p.y);
-          const x=eye.x+s*(p.x-eye.x),z=eye.z+s*(p.z-eye.z);
+          const s=p.y/(parallel?parallel[6]:eye.y-p.y);
+          const x=p.x+s*(parallel?-parallel[2]:p.x-eye.x);
+          const z=p.z+s*(parallel?-parallel[10]:p.z-eye.z);
           left=Math.min(left,p.x,x);right=Math.max(right,p.x,x);
           front=Math.min(front,p.z,z);back=Math.max(back,p.z,z);
         }
-        if(!clipped&&project(panel,eye))valid.push(panel.planes);
+        if(!clipped&&project(panel,eye,parallel))valid.push(panel.planes);
       }
       return valid.length>0;
     },

@@ -1,4 +1,52 @@
-const {sin,cos}=Math;
+const {sin,cos,PI}=Math;
+
+// Each worker-owned frame contains both attributes of every flag and
+// staff, followed by the banner positions. Only the back frame travels.
+export function bindFrame(frame,parts,banner){
+  let at=0;
+  for(const part of parts){
+    const n=part.size;
+    part.dst=frame.subarray(at,at+n);
+    part.out=frame.subarray(at+n,at+2*n);
+    at+=2*n;
+  }
+  if(banner)banner.dst=frame.subarray(at);
+}
+
+export function moveStaff(b,flags){
+  const {base:src,dst:out,norm:n,out:norm,which}=b;
+  for(let i=0;i<src.length;i+=3){
+    const key=which[i/3];
+    if(!key||!flags[key-1].changed)continue;
+    const f=flags[key-1],px=f.x-b.x,py=f.y-b.y,pz=f.z-b.z;
+    const x=src[i]-px,y=src[i+1]-py,z=src[i+2]-pz;
+    const a=f.swing+f.flex*y/f.height,tilt=f.sway+f.tilt*y/f.height;
+    const ca=cos(a),sa=sin(a),cb=cos(tilt),sb=sin(tilt);
+    const r=ca*y-sa*x;
+    out[i]=px+ca*x+sa*y;out[i+1]=py+cb*r-sb*z;
+    out[i+2]=pz+cb*z+sb*r;
+    const d=ca*n[i+1]-sa*n[i];
+    norm[i]=ca*n[i]+sa*n[i+1];norm[i+1]=cb*d-sb*n[i+2];
+    norm[i+2]=cb*n[i+2]+sb*d;
+  }
+}
+
+export function moveFence(b,t){
+  const {ids,base:src,dst:out,slack}=b;
+  for(let k=0;k<8;++k){
+    const panel=ids[k];
+    for(let u=0;u<=72;++u){
+      const q=u/72,wind=.55*sin(6*t-9*q+k)+.34*sin(9*t-14*q+k*.39)+.1;
+      const offset=wind*slack[u];
+      for(let v=0;v<=12;++v){
+        const p=panel[u*13+v],a=offset*(.74+.26*cos(PI*v/12))
+          +.24*slack[u]*(1-v/12)*sin(9*t-19*q+v*.17+k*.8);
+        out[p]=src[p]+.043*a*b.norm[p];out[p+1]=src[p+1]+.016*a;
+        out[p+2]=src[p+2]+.043*a*b.norm[p+2];
+      }
+    }
+  }
+}
 
 export function movePanel(f,t) {
   const {id,m,nx,steps,ids,px,py,pz,ex,ez,small,phase,b}=f;

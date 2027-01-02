@@ -12,15 +12,21 @@ function id(hash){
 // All random draws depend on the permanent physical seat, never draw order.
 function tracks(mesh){
  const g=mesh.geometry;
- const bind=name=>{
-   const a=new T.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count*4),4);
-   a.setUsage(T.DynamicDrawUsage);g.setAttribute(name,a);return a;
+ // The three animated channels are written and read together. Interleave
+ // them so each near batch needs one upload regardless of the pose.
+ const n=mesh.instanceMatrix.count;
+ const poses=new T.InstancedInterleavedBuffer(new Float32Array(n*12),12);
+ poses.setUsage(T.DynamicDrawUsage);
+ const bind=(name,offset)=>{
+   const a=new T.InterleavedBufferAttribute(poses,4,offset);
+   g.setAttribute(name,a);return a;
  };
- const move=bind('motionKeys'),face=bind('expressionKeys'),body=bind('postureKeys'),style=bind('personKeys');
+ const move=bind('motionKeys',0),face=bind('expressionKeys',4),body=bind('postureKeys',8);
+ const style=new T.InstancedBufferAttribute(new Float32Array(n*4),4);
+ style.setUsage(T.DynamicDrawUsage);g.setAttribute('personKeys',style);
  const mode=Math.floor(g.attributes._local.getW(0)/32);
  const seated=Number(mesh.name.slice(-3))<48;
  const offset=mesh.instanceMatrix.array;
- const uniforms=[move,face,body,style];
  // The source poses, delays, identity and colour are constant until a
  // different seat enters a draw slot. Keep their unrounded JS values.
  let version=-1,lastTime=NaN;
@@ -31,17 +37,22 @@ function tracks(mesh){
    if(!changed&&lastTime===t)return;
    version=mesh.instanceMatrix.version;lastTime=t;
    const shared=.32*sin(t*.71);
+   let first=mesh.count,end=0;
    for(let j=0;j<mesh.count;j++){
      if(changed){
-       const k=j*16;
+       const k=j*16,p=profiles[j];
        const x=offset[k+12],y=offset[k+13],z=offset[k+14];
-       const key=(Math.round(x*577)^Math.imul(Math.round(y*222),3301)^Math.imul(Math.round(z*673),4099))|0;
-       const a=id(key+701),b=id(key+55),c=id(key+13),d=id(key+91),e=id(key+2);
-       const airy=curve(-z,83,104)*curve(abs(x),45,19);
-       const phase=(a*.69+b*.31)*TAU;
-       const delay=.44*sin(.26*x+.14*z)+.27*cos(z*.16-x*.38)+.32*(b-.5);
-       profiles[j]={x,z,a,b,c,d,e,airy,phase,delay};
-       style.setXYZW(j,a,b,c,d);
+       // A new matrix version may represent just one seat at the edge.
+       if(!p||p.x!==x||p.y!==y||p.z!==z){
+         const key=(Math.round(x*577)^Math.imul(Math.round(y*222),3301)^Math.imul(Math.round(z*673),4099))|0;
+         const a=id(key+701),b=id(key+55),c=id(key+13),d=id(key+91),e=id(key+2);
+         const airy=curve(-z,83,104)*curve(abs(x),45,19);
+         const phase=(a*.69+b*.31)*TAU;
+         const delay=.44*sin(.26*x+.14*z)+.27*cos(z*.16-x*.38)+.32*(b-.5);
+         profiles[j]={x,y,z,a,b,c,d,e,airy,phase,delay};
+         style.setXYZW(j,a,b,c,d);
+         first=min(first,j);end=j+1;
+       }
      }
      const {x,z,a,b,c,d,e,airy,phase,delay}=profiles[j];
      // Draw breath, raise arms, hold, cheer in clusters, then release.
@@ -83,9 +94,14 @@ function tracks(mesh){
      face.setXYZW(j,turn,nod,blink,mouth);
      body.setXYZW(j,bounce,breath,sin(t*(2.5+b)+phase),sin(t*4.4+c*7.));
    }
-   for(const a of uniforms){
-     if(a===style&&!changed)continue;
-     a.clearUpdateRanges();a.addUpdateRange(0,mesh.count*4);a.needsUpdate=true;
+   poses.clearUpdateRanges();poses.addUpdateRange(0,mesh.count*12);poses.needsUpdate=true;
+   if(end){
+     // Keep any pending writes while a batch is outside the camera frustum.
+     let lo=first*4,hi=end*4;
+     for(const r of style.updateRanges){
+       lo=min(lo,r.start);hi=max(hi,r.start+r.count);
+     }
+     style.clearUpdateRanges();style.addUpdateRange(lo,hi-lo);style.needsUpdate=true;
    }
  };
 }

@@ -1,26 +1,31 @@
-import {movePanel} from './cloth.js';
+import {bindFrame,movePanel,moveStaff,moveFence} from './cloth.js';
 
-let flags,lengths;
+let flags,parts,banner,length;
 self.onmessage=({data})=>{
   if(data.panels){
     flags=data.panels;
-    lengths=data.sizes;
-    for(const f of flags)f.b={};
+    parts=data.parts;
+    banner=data.banner;
+    length=parts.reduce((n,b)=>n+2*b.size,banner?banner.base.length:0);
+    for(const f of flags){
+      f.b=parts[f.small?1:0];
+      f.changed=true;
+    }
     return;
   }
   const {time}=data,t=(time%8)*(2*Math.PI)/8;
-  const arrays=data.arrays||[
-    new Float32Array(lengths[0]),new Float32Array(lengths[0]),
-    new Float32Array(lengths[1]),new Float32Array(lengths[1]),
-    new Float64Array(4*flags.length)
-  ];
-  for(const f of flags){
-    const base=f.small?2:0;
-    f.b.dst=arrays[base];f.b.out=arrays[base+1];
-    movePanel(f,t);
-    const k=4*f.id;
-    arrays[4][k]=f.swing;arrays[4][k+1]=f.flex;
-    arrays[4][k+2]=f.sway;arrays[4][k+3]=f.tilt;
+  const frame=data.frame||new Float32Array(length);
+  bindFrame(frame,parts,banner);
+  for(const f of flags)movePanel(f,t);
+  for(let i=2;i<parts.length;i++){
+    const rod=parts[i];
+    // The fixed ends of the staffs never move. Seed both buffers once.
+    if(!data.frame){
+      rod.dst.set(rod.base);
+      rod.out.set(rod.norm);
+    }
+    moveStaff(rod,flags);
   }
-  self.postMessage({time,arrays},arrays.map(a=>a.buffer));
+  if(banner)moveFence(banner,t);
+  self.postMessage({time,frame},[frame.buffer]);
 };

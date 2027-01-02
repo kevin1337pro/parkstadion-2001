@@ -1,3 +1,4 @@
+import {westBox} from './west.js';
 import {Box3,Frustum,Matrix4,Vector3} from 'three';
 
 // The exported trees and railings often wrap right around the stadium in
@@ -11,16 +12,16 @@ function runs(mesh) {
     const end=Math.min(start+step,indices.length),box=new Box3();
     for(let i=start;i<end;i++)box.expandByPoint(p.fromBufferAttribute(pos,indices[i]));
     box.applyMatrix4(mesh.matrixWorld).expandByScalar(.05);
-    chunks.push({start,end,box});
+    chunks.push({start,end,box,west:westBox(box)});
   }
   const whole=geo.groups,groups=[],pool=[],array=[mesh.material];
   let original;
   return {
-    select(frustum){
+    select(frustum,masked){
       let last=null;
       groups.length=0;
       for(const part of chunks){
-        if(!frustum.intersectsBox(part.box))continue;
+        if((masked&&part.west)||!frustum.intersectsBox(part.box))continue;
         if(!last||part.start-last.start-last.count>step*3){
           last=pool[groups.length]??={materialIndex:0,start:0,count:0};
           last.start=part.start;groups.push(last);
@@ -51,19 +52,22 @@ export function staticView(model,fans){
       if(!geo.boundingBox)geo.computeBoundingBox();
       const box=geo.boundingBox.clone().applyMatrix4(mesh.matrixWorld).expandByScalar(.05);
       const pieces=/^(Umfeld|Betonoval|Stadionwall)/.test(node.userData.name||node.name)?runs(mesh):null;
-      items.push({mesh,box,pieces});
+      const west=!/^Eckfahnen/.test(mesh.userData.name||mesh.name)&&westBox(box);
+      items.push({mesh,box,pieces,west});
       mesh.matrixAutoUpdate=false;
     });
   }
-  return (cam,draw)=>{
+  let priorMask=false;
+  return (cam,draw,masked=false)=>{
     cam.updateMatrixWorld();
     clip.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
-    if(!prior.equals(clip)){
+    if(priorMask!==masked||!prior.equals(clip)){
+      priorMask=masked;
       prior.copy(clip);
       frustum.setFromProjectionMatrix(clip);
       hidden.length=ranges.length=0;
-      for(const {mesh,box,pieces} of items){
-        if(!frustum.intersectsBox(box)||pieces?.select(frustum))hidden.push(mesh);
+      for(const {mesh,box,pieces,west} of items){
+        if((masked&&west)||!frustum.intersectsBox(box)||pieces?.select(frustum,masked))hidden.push(mesh);
         else if(pieces)ranges.push(pieces);
       }
     }

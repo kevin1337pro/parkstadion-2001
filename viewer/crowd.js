@@ -26,25 +26,28 @@ function stream(meshes,n,full) {
       channels.push({attr,original:attr.array.slice()});
     }
   }
-  // Most changes are sparse: merge neighbouring writes, cap range count
-  // on large camera jumps, preserve pending uploads from other cameras.
+  // A camera jump can move a seat through several slots before dropping it.
+  // Only copy the final occupants of slots still inside the visible prefix.
   const bits=new Uint32Array((n+31)>>5);
-  function sparse(attr,lo,end){
-    if(end-lo<96||attr.updateRanges.length){dirty(attr,lo,end);return}
-    const size=attr.itemSize;
+  function flush({attr,original},lo,end){
+    const size=attr.itemSize,dst=attr.array;
+    let split=end-lo>=96&&!attr.updateRanges.length;
     let first=lo,last=lo;
     for(let word=lo>>5;word<=(end-1)>>5;word++){
       let rest=bits[word];
       while(rest){
         const i=(word<<5)+31-Math.clz32(rest&-rest);
         if(i>=end)break;
-        if(i-last>63){
-          if(attr.updateRanges.length>=5){dirty(attr,lo,end);return}
-          attr.addUpdateRange(first*size,(last-first+1)*size);first=i;
+        for(let j=0,p=i*size,q=ids[i]*size;j<size;j++)dst[p+j]=original[q+j];
+        // Merge neighbouring writes and cap the number of GPU uploads.
+        if(i-last>63&&split){
+          if(attr.updateRanges.length>=5)split=false;
+          else{attr.addUpdateRange(first*size,(last-first+1)*size);first=i}
         }
         last=i;rest&=rest-1;
       }
     }
+    if(!split){dirty(attr,lo,end);return}
     attr.addUpdateRange(first*size,(last-first+1)*size);attr.needsUpdate=true;
   }
   let count=full?n:0,lo=n,hi=0,previous=-1;
@@ -53,11 +56,6 @@ function stream(meshes,n,full) {
     ids[at]=id;slot[id]=at;
     if(at<lo)lo=at;
     if(at>=hi)hi=at+1;
-    for(let k=0;k<channels.length;k++){
-      const channel=channels[k],attr=channel.attr,src=channel.original;
-      const len=attr.itemSize,dst=attr.array;
-      for(let j=0,p=at*len,q=id*len;j<len;j++)dst[p+j]=src[q+j];
-    }
   }
   return {
     original:channels[0].original,
@@ -72,7 +70,7 @@ function stream(meshes,n,full) {
       for(const m of meshes){m.count=count;m.visible=count>0}
       if(lo<count&&hi>lo){
         const end=Math.min(hi,count);
-        for(const channel of channels)sparse(channel.attr,lo,end);
+        for(const channel of channels)flush(channel,lo,end);
       }
       bits.fill(0);lo=n;hi=0;
     }

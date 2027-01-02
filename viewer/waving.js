@@ -1,4 +1,4 @@
-import {movePanel} from './cloth.js';
+import {bindFrame,movePanel,moveStaff,moveFence} from './cloth.js';
 import {DynamicDrawUsage,Frustum,Sphere,Matrix4,Vector3} from 'three';
 
 // The four animated meshes in basis.glb use local origins. Rest coordinates
@@ -15,7 +15,7 @@ function buffers(mesh) {
   if(!g.boundingSphere)g.computeBoundingSphere();
   g.boundingSphere.radius+=3.1;
   if(g.boundingBox)g.boundingBox.expandByScalar(3.1);
-  return {mesh,p,n,dst:p.array,base:p.array.slice(),out:n?.array,
+  return {mesh,p,n,size:p.array.length,dst:p.array,base:p.array.slice(),out:n?.array,
     norm:n?.array.slice(),uv:g.attributes.uv?.array,x:e[12],y:e[13],z:e[14]};
 }
 
@@ -100,7 +100,7 @@ function prepare(b,number,nx,ny,id,grips) {
 function staffs(b,flags) {
   // Blender split tubes by material on export. Match once against the
   // measured mast axes in world coordinates, including the small collars.
-  const src=b.base,out=b.dst,n=b.norm,norm=b.out;
+  const src=b.base;
   const which=new Uint8Array(b.p.count);
   for(let i=0;i<src.length;i+=3){
     const x=src[i]+b.x,y=src[i+1]+b.y,z=src[i+2]+b.z;
@@ -113,95 +113,63 @@ function staffs(b,flags) {
     const f=flags[which[i/3]-1];
     if(f)f.sphere.radius=Math.max(f.sphere.radius,.1+Math.hypot(x-f.x,y-f.y,z-f.z));
   }
-  return ()=>{
-    for(let i=0;i<src.length;i+=3){
-      const key=which[i/3];
-      if(!key||!flags[key-1].changed)continue;
-      const f=flags[key-1],px=f.x-b.x,py=f.y-b.y,pz=f.z-b.z;
-      const x=src[i]-px,y=src[i+1]-py,z=src[i+2]-pz;
-      const a=f.swing+f.flex*y/f.height,tilt=f.sway+f.tilt*y/f.height;
-      const ca=cos(a),sa=sin(a),cb=cos(tilt),sb=sin(tilt);
-      const r=ca*y-sa*x;
-      out[i]=px+ca*x+sa*y;out[i+1]=py+cb*r-sb*z;
-      out[i+2]=pz+cb*z+sb*r;
-      const d=ca*n[i+1]-sa*n[i];
-      norm[i]=ca*n[i]+sa*n[i+1];norm[i+1]=cb*d-sb*n[i+2];
-      norm[i+2]=cb*n[i+2]+sb*d;
-    }
-  };
+  b.which=which;
 }
 
-function fence(b) {
-  const ids=Array.from({length:8},(_,k)=>sheet(b,k,72,12,true));
-  const src=b.base,out=b.dst;
-  const slack=Float32Array.from({length:73},(_,u)=>sin(4*PI*(u/72-.018)/.962)**2);
-  return t=>{
-    for(let k=0;k<8;++k){
-      const panel=ids[k];
-      for(let u=0;u<=72;++u){
-        const q=u/72,wind=.55*sin(6*t-9*q+k)+.34*sin(9*t-14*q+k*.39)+.1;
-        const offset=wind*slack[u];
-        for(let v=0;v<=12;++v){
-          const p=panel[u*13+v],a=offset*(.74+.26*cos(PI*v/12))
-            +.24*slack[u]*(1-v/12)*sin(9*t-19*q+v*.17+k*.8);
-          out[p]=src[p]+.043*a*b.norm[p];out[p+1]=src[p+1]+.016*a;
-          out[p+2]=src[p+2]+.043*a*b.norm[p+2];
-        }
-      }
-    }
-  };
-}
-
-// During a wide shot every flag is in frame. Compute the next pose in
-// parallel with rendering. There is only one job in flight and its output
-// buffers travel back to the worker instead of being allocated every frame.
-function clothQueue(flags,large,small){
+// Start the worker without ticking its clock. This can run at the entrance
+// before any part of the North stand becomes visible.
+function clothQueue(flags,animated,B){
   let worker=null,busy=false,failed=false,ready=null,previous=-1,step=1/60;
+  let front=null;
   function stop(){
     worker?.terminate();worker=null;ready=null;failed=true;
   }
-  function start(){
-    worker=new Worker(CLOTH_WORKER_URL);
-    worker.onerror=stop;
-    worker.onmessageerror=stop;
-    worker.onmessage=e=>{ready=e.data;busy=false};
-    const panels=flags.map(({b,sphere,...shape})=>shape);
-    worker.postMessage({panels,sizes:[large.dst.length,small.dst.length]});
+  function prepare(){
+    if(worker||failed||typeof CLOTH_WORKER_URL==='undefined')return;
+    try{
+      worker=new Worker(CLOTH_WORKER_URL);
+      worker.onerror=stop;
+      worker.onmessageerror=stop;
+      worker.onmessage=e=>{ready=e.data;busy=false};
+      const panels=flags.map(({b,sphere,...shape})=>shape);
+      const parts=animated.map(({size,x,y,z,base,norm,which})=>
+        which?{size,x,y,z,base,norm,which}:{size});
+      const banner=B&&{ids:B.ids,slack:B.slack,base:B.base,norm:B.norm};
+      worker.postMessage({panels,parts,banner});
+    }catch{stop()}
   }
-  return seconds=>{
-    if(failed||typeof CLOTH_WORKER_URL==='undefined')return false;
+  function advance(seconds,bannerTime){
+    if(!worker)prepare();
+    if(!worker)return null;
     // Follow the measured display interval, including 30/90/120 Hz devices.
-    // Ignore time spent away from the overview or changing views.
+    // Ignore time spent away from the flags or changing views.
     const dt=seconds-previous;
     previous=seconds;
     if(dt>.12)step=1/60;
     else if(dt>0)step+=.16*(Math.max(1/144,Math.min(dt,1/20))-step);
-    if(busy)return false;
+    if(busy)return null;
+    const pose=ready;
+    ready=null;
+    let back=pose?.frame,used=null;
+    // A delayed job must not rewind a flag that was just solved locally.
+    if(pose&&Math.abs(pose.time-seconds)<.019&&pose.time>bannerTime&&
+       flags.every(f=>pose.time>f.time)){
+      // Only exchange worker-owned, equally sized float arrays. Never
+      // detach GLB storage or a buffer still referenced by an attribute.
+      bindFrame(pose.frame,animated,B);
+      for(const b of animated){b.p.array=b.dst;b.n.array=b.out}
+      if(B)B.p.array=B.dst;
+      back=front;front=pose.frame;
+      used=pose.time;
+      for(const f of flags)f.time=used;
+    }
     try{
-      if(!worker)start();
-      const frame=ready;
-      ready=null;
-      // Use the animation clock rather than accumulating steps. A dropped
-      // frame, pause, still photo or camera change can always be evaluated
-      // directly at its exact time by the same solver on the main thread.
-      const use=frame&&frame.time>flags[0].time&&Math.abs(frame.time-seconds)<.019;
-      if(use){
-        const {arrays}=frame;
-        large.dst.set(arrays[0]);large.out.set(arrays[1]);
-        small.dst.set(arrays[2]);small.out.set(arrays[3]);
-        for(const f of flags){
-          const k=4*f.id;
-          f.swing=arrays[4][k];f.flex=arrays[4][k+1];
-          f.sway=arrays[4][k+2];f.tilt=arrays[4][k+3];
-          f.time=frame.time;f.changed=true;
-        }
-      }
       busy=true;
-      const arrays=frame?.arrays;
-      worker.postMessage({time:seconds+step,arrays},arrays?arrays.map(a=>a.buffer):[]);
-      return !!use;
-    }catch{stop();return false}
-  };
+      worker.postMessage({time:seconds+step,frame:back},back?[back.buffer]:[]);
+    }catch{stop()}
+    return used;
+  }
+  return {prepare,advance};
 }
 
 export function wavingFlags(model) {
@@ -222,32 +190,46 @@ export function wavingFlags(model) {
   const L=buffers(large),S=buffers(small),P=rods.map(buffers);
   const G=P[rods.indexOf(grips)],flags=[];
   for(let i=0;i<43;++i)flags.push(i<19?prepare(L,i,46,26,i,G):prepare(S,i-19,31,17,i,G));
-  const move=P.filter(p=>p!==G).map(p=>staffs(p,flags));
-  const animated=[L,S,...P.filter(p=>p!==G)];
+  const poles=P.filter(p=>p!==G);
+  for(const p of poles)staffs(p,flags);
+  const animated=[L,S,...poles];
   const B=banners?.geometry.attributes.position.count===7592?buffers(banners):null;
-  const flutter=B?fence(B):null;
+  if(B){
+    B.ids=Array.from({length:8},(_,k)=>sheet(B,k,72,12,true));
+    B.slack=Float32Array.from({length:73},(_,u)=>sin(4*PI*(u/72-.018)/.962)**2);
+  }
   const clip=new Matrix4(),frustum=new Frustum();
-  const parallel=clothQueue(flags,L,S);
+  const parallel=clothQueue(flags,animated,B);
+  let prime=globalThis.matchMedia?.('(pointer:coarse)').matches;
   let bannerTime=-Infinity;
-  return (seconds,camera,shadows,wide)=>{
+  return (seconds,camera,shadows,interactive)=>{
     if(!large.visible||!model.visible||!Number.isFinite(seconds))return;
+    if(shadows&&prime){
+      prime=false;
+      if(globalThis.requestIdleCallback)requestIdleCallback(parallel.prepare,{timeout:160});
+      else setTimeout(parallel.prepare,0);
+    }
     if(!shadows){
       camera.updateMatrixWorld();
       frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     }
     const t=(seconds%8)*TAU/8;
-    let changed=wide&&!shadows&&parallel(seconds);
-    if(!changed)for(const f of flags){
+    const inView=shadows||flags.some(f=>frustum.intersectsSphere(f.sphere));
+    const solved=interactive&&!shadows&&inView?parallel.advance(seconds,bannerTime):null;
+    let changed=solved!==null;
+    if(!changed&&inView)for(const f of flags){
       f.changed=f.time!==seconds&&(shadows||frustum.intersectsSphere(f.sphere));
       if(!f.changed)continue;
       movePanel(f,t);f.time=seconds;changed=true;
     }
     if(changed){
-      for(const rod of move)rod();
+      if(solved===null)for(const pole of poles)moveStaff(pole,flags);
       for(const p of animated){p.p.needsUpdate=true;p.n.needsUpdate=true}
     }
-    if(flutter&&bannerTime!==seconds&&(shadows||frustum.intersectsObject(banners))){
-      flutter(t);B.p.needsUpdate=true;bannerTime=seconds;
+    if(B&&solved!==null){
+      B.p.needsUpdate=true;bannerTime=solved;
+    }else if(B&&bannerTime!==seconds&&(shadows||frustum.intersectsObject(banners))){
+      moveFence(B,t);B.p.needsUpdate=true;bannerTime=seconds;
     }
   };
 }
