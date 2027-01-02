@@ -1,4 +1,5 @@
-import {westBox} from './west.js';
+import {spatialRuns,indexRuns} from './spatial.js';
+import {westBox,behindWest} from './west.js';
 import {Box3,Frustum,Matrix4,Vector3} from 'three';
 
 // The exported trees and railings often wrap right around the stadium in
@@ -14,34 +15,13 @@ function runs(mesh) {
     box.applyMatrix4(mesh.matrixWorld).expandByScalar(.05);
     chunks.push({start,end,box,west:westBox(box)});
   }
-  const whole=geo.groups,groups=[],pool=[],array=[mesh.material];
-  let original;
-  return {
-    select(frustum,masked){
-      let last=null;
-      groups.length=0;
-      for(const part of chunks){
-        if((masked&&part.west)||!frustum.intersectsBox(part.box))continue;
-        if(!last||part.start-last.start-last.count>step*3){
-          last=pool[groups.length]??={materialIndex:0,start:0,count:0};
-          last.start=part.start;groups.push(last);
-        }
-        last.count=part.end-last.start;
-      }
-      return groups.length===0;
-    },
-    apply(){
-      original=mesh.material;
-      array[0]=original;mesh.material=array;geo.groups=groups;
-    },
-    restore(){mesh.material=original;geo.groups=whole}
-  };
+  return indexRuns(mesh,chunks,geo.index,step*3);
 }
 
 // A narrow wall can have a very large bounding sphere. Test its tighter
 // world box once per camera change. Keep fitted geometry out of this pass
 // if it can deform, and leave the full scene intact for all other cameras.
-export function staticView(model,fans){
+export function staticView(model,fans,cover){
   const clip=new Matrix4(),prior=new Matrix4(),frustum=new Frustum();
   const items=[],hidden=[],active=[],ranges=[];
   for(const node of model.children){
@@ -51,23 +31,27 @@ export function staticView(model,fans){
       const geo=mesh.geometry;
       if(!geo.boundingBox)geo.computeBoundingBox();
       const box=geo.boundingBox.clone().applyMatrix4(mesh.matrixWorld).expandByScalar(.05);
-      const pieces=/^(Umfeld|Betonoval|Stadionwall)/.test(node.userData.name||node.name)?runs(mesh):null;
+      const name=node.userData.name||node.name,far=/^Berger Feld \| Wald/.test(name);
+      const pieces=far||/^Umfeld/.test(name)?spatialRuns(mesh,far):
+        /^(Betonoval|Stadionwall)/.test(name)?runs(mesh):null;
       const west=!/^Eckfahnen/.test(mesh.userData.name||mesh.name)&&westBox(box);
       items.push({mesh,box,pieces,west});
       mesh.matrixAutoUpdate=false;
     });
   }
-  let priorMask=false;
+  let priorMask=false,priorInside=false;
   return (cam,draw,masked=false)=>{
     cam.updateMatrixWorld();
     clip.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
-    if(priorMask!==masked||!prior.equals(clip)){
-      priorMask=masked;
+    const inside=!!cover?.(cam,true);
+    if(priorInside!==inside||priorMask!==masked||!prior.equals(clip)){
+      priorInside=inside;priorMask=masked;
       prior.copy(clip);
       frustum.setFromProjectionMatrix(clip);
       hidden.length=ranges.length=0;
       for(const {mesh,box,pieces,west} of items){
-        if((masked&&west)||!frustum.intersectsBox(box)||pieces?.select(frustum,masked))hidden.push(mesh);
+        if((masked&&west)||!frustum.intersectsBox(box)||
+           (inside&&behindWest(box,cam.position))||pieces?.select(frustum,masked))hidden.push(mesh);
         else if(pieces)ranges.push(pieces);
       }
     }

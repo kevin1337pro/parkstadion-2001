@@ -37,10 +37,10 @@ export function westCover(model){
   const wall=labels.map(label=>group.children.find(o=>o.isMesh&&o.material.name===label));
   if(wall.includes(undefined)||!solid(wall))return null;
   const transforms=wall.map(o=>o.matrixWorld.clone());
-  return camera=>{
+  return (camera,inside=false)=>{
     if(!camera.isPerspectiveCamera||camera.parent)return false;
     const {x,y,z}=camera.position;
-    if(x < -158||x > -117.9||y < 1.2||y > 1.9||Math.abs(z)>9)return false;
+    if(inside ? x<=-88 : (x < -158||x > -117.9||y < 1.2||y > 1.9||Math.abs(z)>9))return false;
     // The entire near plane must stay clear of the wall, even at wide zoom.
     const p=camera.projectionMatrix.elements;
     if(!(camera.near*Math.hypot(1,(1+Math.abs(p[8]))/p[0],(1+Math.abs(p[9]))/p[5])<8))return false;
@@ -66,4 +66,17 @@ export function westBox({min,max}){
   const d=(9+t*(z-9))*36/110.63;
   const wall=-108.8+.268*(Math.max(0,d-4)+Math.max(0,d-12)+Math.max(0,d-20));
   return -158+t*(min.x+158)>wall;
+}
+
+// westCover(cam,true) must confirm that the original opaque curtain is
+// unchanged and that the near plane cannot reach x=-96 from this side.
+// For |z|<=80, its measured x(z) lies strictly in (-109.1,-96).
+// Bound the entire segment inside this slab for every ray to this box.
+export function behindWest({min,max},eye){
+  if(max.x>=-109.1||eye.x<=-88)return false;
+  const a=(eye.x+96)/(eye.x-min.x),b=(eye.x+109.1)/(eye.x-max.x);
+  const low=min.y-eye.y,high=max.y-eye.y;
+  if(eye.y+Math.min(a*low,b*low)<.25||eye.y+Math.max(a*high,b*high)>21.94)return false;
+  const z=Math.abs(eye.z),dz=Math.max(Math.abs(min.z),Math.abs(max.z))-z;
+  return z+Math.max(a*dz,b*dz)<80;
 }

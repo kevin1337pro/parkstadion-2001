@@ -1,6 +1,6 @@
 # Parkstadion Gelsenkirchen · 2000/01
 
-[**Rundgang starten**](https://kevin1337pro.github.io/parkstadion-2001/) · [Stellplätze](https://kevin1337pro.github.io/parkstadion-2001/#autos) · [Foyer](https://kevin1337pro.github.io/parkstadion-2001/#foyer) · [Nordkurve](https://kevin1337pro.github.io/parkstadion-2001/#nordkurve) · [Gesamtansicht](https://kevin1337pro.github.io/parkstadion-2001/#stadion)
+[**Rundgang starten**](https://kevin1337pro.github.io/parkstadion-2001/) · [Stellplätze](https://kevin1337pro.github.io/parkstadion-2001/#autos) · [Foyer](https://kevin1337pro.github.io/parkstadion-2001/#foyer) · [Stehplatz Nord](https://kevin1337pro.github.io/parkstadion-2001/#stehplatz-nord) · [Nordkurve](https://kevin1337pro.github.io/parkstadion-2001/#nordkurve) · [Gesamtansicht](https://kevin1337pro.github.io/parkstadion-2001/#stadion)
 
 ![Das Westportal in der Abendansicht des 3D-Modells](docs/portal-906ae8fa2ca884bfe44e.jpg)
 
@@ -32,6 +32,8 @@ Die Werte umfassen die Modellpakete ohne Startbild, Programm und Ton. Geprüfte 
 Die [Ansicht mit Originaltexturen](https://kevin1337pro.github.io/parkstadion-2001/?texturen=4k) verwendet auch auf dem Handy die vorhandenen 4K-Texturen. Sie benötigt viel Grafikspeicher. In der automatischen Handyansicht liefert der Server die zuvor beim Öffnen im Browser berechneten Texturgrößen als verlustfreie WebP- und PNG-Dateien. Die Originaldaten bleiben erhalten. Die Kamera speichert in beiden Modi PNGs in 3840 × 2160.
 
 Auf dem Handy bleibt die Auflösung während der laufenden Zuschaueranimation auch beim Wischen konstant. In den zehn Perspektiven und an den 19 Standorten des Rundblicks zeichnet der Browser gleichartig beleuchtete Bauteile gemeinsam. Bei einem Kamerasprung überträgt er für die Zuschauer nur die endgültige Platzbelegung der geänderten Bereiche. Die Flutlichtmasten behalten ihre Schattenkarten beim Wechsel zwischen Fern- und Nahansicht. Ein Wechsel der Beleuchtung oder der sichtbaren Modellebenen aktualisiert die Schatten.
+
+Am Stehplatz Nord teilen sich die Zuschauer in der Nähe einen Puffer für ihre Bewegungen. Die Prüfung am Bildrand berücksichtigt den Bewegungsspielraum von Kopf, Rumpf, Armen und Schals. Bei den Bäumen prüft der Rundgang kleinere Gruppen. Auch die Westfassade kann Bauteile verdecken, wenn man aus der Kurve Richtung Eingang schaut. Die Entfernung für den Wechsel der Zuschauermodelle bleibt bei 17 Metern.
 
 Die 43 Fahnen, ihre Stangen und die Zaunbanner bewegen sich nach demselben Stoffmodell in allen Ansichten. Ein Web Worker berechnet ihre Bewegungen parallel zur Kamerasteuerung. Wenn der Browser diese Funktion blockiert, übernimmt der Hauptthread die Berechnung. Für den Blick von oben prüft der Rundgang, welche Zuschauer vollständig unter dem Westdach verborgen sind. Am Westportal spart er sich das Zeichnen von Zuschauern, Fahnen und Bauteilen, die komplett hinter der geschlossenen Fassade liegen. Die Stadionzeit und der Ton laufen beim Wechsel weiter.
 

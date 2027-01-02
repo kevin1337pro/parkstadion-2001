@@ -745,7 +745,7 @@ function prepareViews(){
   schedule();
 }
 async function load(){
-  const link=location.hash.toLowerCase(),startInside=['#nordkurve','#stadion'].includes(link);
+  const link=location.hash.toLowerCase(),startInside=['#nordkurve','#stehplatz-nord','#stadion'].includes(link);
   init();
   const data=await downloadEntrance(textureLimit,startInside);
   model=data.model;prepare(model);
@@ -776,7 +776,7 @@ async function load(){
     // fans their instance data. Lights and the camera remain independent.
     model.traverse(o=>{o.matrixAutoUpdate=false});
     scene.matrixAutoUpdate=false;
-    drawVisible=staticView(model,fans);
+    drawVisible=staticView(model,fans,west);
     drawOverview=overview(scene,model,fans);
   }
   complete=true;ready=true;renderer.shadowMap.needsUpdate=true;
@@ -786,6 +786,7 @@ async function load(){
     fit();
     go(0);
     if(link==='#nordkurve')showSpot(12);
+    if(link==='#stehplatz-nord')showSpot(0);
   }else if(requested){
     const action=requested;cancelView();action();
   }

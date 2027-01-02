@@ -1,3 +1,5 @@
+import {faceRuns} from './faceRuns.js';
+import {poseCapacity} from './crowd.js';
 import * as T from 'three';
 const {sin,cos,abs,min,max,floor,pow}=Math;
 const fract=x=>x-floor(x);
@@ -10,20 +12,15 @@ function id(hash){
 }
 // Three sets of track values are calculated once for each visible person.
 // All random draws depend on the permanent physical seat, never draw order.
-function tracks(mesh){
+const stride=16;
+function tracks(mesh,poses,base){
  const g=mesh.geometry;
- // The three animated channels are written and read together. Interleave
- // them so each near batch needs one upload regardless of the pose.
- const n=mesh.instanceMatrix.count;
- const poses=new T.InstancedInterleavedBuffer(new Float32Array(n*12),12);
- poses.setUsage(T.DynamicDrawUsage);
  const bind=(name,offset)=>{
-   const a=new T.InterleavedBufferAttribute(poses,4,offset);
+   const a=new T.InterleavedBufferAttribute(poses,4,base+offset);
    g.setAttribute(name,a);return a;
  };
  const move=bind('motionKeys',0),face=bind('expressionKeys',4),body=bind('postureKeys',8);
- const style=new T.InstancedBufferAttribute(new Float32Array(n*4),4);
- style.setUsage(T.DynamicDrawUsage);g.setAttribute('personKeys',style);
+ const style=bind('personKeys',12);
  const mode=Math.floor(g.attributes._local.getW(0)/32);
  const seated=Number(mesh.name.slice(-3))<48;
  const offset=mesh.instanceMatrix.array;
@@ -37,7 +34,6 @@ function tracks(mesh){
    if(!changed&&lastTime===t)return;
    version=mesh.instanceMatrix.version;lastTime=t;
    const shared=.32*sin(t*.71);
-   let first=mesh.count,end=0;
    for(let j=0;j<mesh.count;j++){
      if(changed){
        const k=j*16,p=profiles[j];
@@ -51,7 +47,6 @@ function tracks(mesh){
          const delay=.44*sin(.26*x+.14*z)+.27*cos(z*.16-x*.38)+.32*(b-.5);
          profiles[j]={x,y,z,a,b,c,d,e,airy,phase,delay};
          style.setXYZW(j,a,b,c,d);
-         first=min(first,j);end=j+1;
        }
      }
      const {x,z,a,b,c,d,e,airy,phase,delay}=profiles[j];
@@ -94,15 +89,7 @@ function tracks(mesh){
      face.setXYZW(j,turn,nod,blink,mouth);
      body.setXYZW(j,bounce,breath,sin(t*(2.5+b)+phase),sin(t*4.4+c*7.));
    }
-   poses.clearUpdateRanges();poses.addUpdateRange(0,mesh.count*12);poses.needsUpdate=true;
-   if(end){
-     // Keep any pending writes while a batch is outside the camera frustum.
-     let lo=first*4,hi=end*4;
-     for(const r of style.updateRanges){
-       lo=min(lo,r.start);hi=max(hi,r.start+r.count);
-     }
-     style.clearUpdateRanges();style.addUpdateRange(lo,hi-lo);style.needsUpdate=true;
-   }
+   return base+stride*mesh.count;
  };
 }
 const vdefs=`
@@ -265,7 +252,18 @@ const finish=`
     #include <opaque_fragment>
 `;
 export function nearPeople(root,flood){
- const updates=[];
+ const updates=[],starts=[];
+ let rows=0;
+ root.traverse(o=>{
+   if(!o.isInstancedMesh||!o.geometry.attributes._local)return;
+   faceRuns(o);
+   starts.push(rows*stride);
+   rows+=poseCapacity(o);
+ });
+ // All batches share the same GPU buffer. During a draw the first batch
+ // uploads the new pose table once. The rest read their own fixed regions.
+ const poses=new T.InstancedInterleavedBuffer(new Float32Array(rows*stride),stride);
+ poses.setUsage(T.DynamicDrawUsage);
  let mat;
  root.traverse(o=>{
    if(!o.isInstancedMesh||!o.geometry.attributes._local)return;
@@ -281,7 +279,18 @@ export function nearPeople(root,flood){
           .replace('#include <opaque_fragment>',finish);
      };
    }
-   o.material=mat;updates.push(tracks(o));
+   o.material=mat;updates.push(tracks(o,poses,starts[updates.length]));
  });
- return t=>{for(const update of updates)update(t)};
+ return t=>{
+   let lo=poses.array.length,hi=0;
+   for(let i=0;i<updates.length;i++){
+     const end=updates[i](t);
+     if(end){lo=min(lo,starts[i]);hi=max(hi,end)}
+   }
+   if(hi<=lo)return;
+   for(const r of poses.updateRanges){
+     lo=min(lo,r.start);hi=max(hi,r.start+r.count);
+   }
+   poses.clearUpdateRanges();poses.addUpdateRange(lo,hi-lo);poses.needsUpdate=true;
+ };
 }

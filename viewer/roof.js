@@ -4,6 +4,11 @@
 // scale gives a cylinder of radius .788 and y=[-.037,2.341]. The padded
 // cylinder below must *entirely* fit behind a single real panel.
 const R=.88,H=1.30,MID=1.15;
+// Support of the same animated cylinder along a normalised frustum
+// plane, relative to the common coarse test (0.9 m above the seat).
+export function farReach({x,y,z}){
+  return (MID-.9)*y+R*Math.sqrt(x*x+z*z)+H*Math.abs(y)+.001;
+}
 function panelsOf(mesh){
   const g=mesh.geometry,p=g.attributes.position,index=g.index?.array;
   if(!index||index.length!==54||p.count!==36||g.groups.length)return;

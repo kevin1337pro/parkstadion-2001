@@ -1,4 +1,4 @@
-import {roofCover} from './roof.js';
+import {roofCover,farReach} from './roof.js';
 import {Vector3,Matrix4,Frustum,DynamicDrawUsage} from 'three';
 
 function dirty(attr,lo,hi) {
@@ -85,11 +85,14 @@ function envelope(mesh,matrix){
   if(!mesh||!mesh.matrixWorld.equals(identity))return null;
   const {position:p,_local:l,_arm:a,_bend:b}=mesh.geometry.attributes;
   if(!p||!l||!a||!b)return null;
-  const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+  // Bound torso, head, each arm and scarf separately on the same plane.
+  const groups=Array.from({length:5},()=>({min:[Infinity,Infinity,Infinity],max:[-Infinity,-Infinity,-Infinity]}));
   const length=(x,y,z)=>Math.sqrt(x*x+y*y+z*z);
   for(let i=0;i<p.count;i++){
     let pad=0;
     const part=l.getW(i)%32;
+    const type=part>=10?1:part===4||part===6?2:part===5||part===7?3:part===9?4:0;
+    const {min,max}=groups[type];
     if(part>9.5){
       const x=Math.abs(l.getX(i)),y=Math.abs(l.getY(i)),z=Math.abs(l.getZ(i));
       const lid=part===15?((y<=.014?y*1.065:0)+.0011):0;
@@ -108,8 +111,10 @@ function envelope(mesh,matrix){
   }
   // Body sway .041, lean [-.016,.034], jump .064, breathing .0063,
   // scarf travel .0195/.014. Include a small tolerance for GPU arithmetic.
-  return {x0:min[0]-.047,x1:max[0]+.047,y0:min[1]-.032,y1:max[1]+.096,
-          z0:min[2]-.036,z1:max[2]+.054,matrix};
+  return {matrix,groups:groups.filter(g=>isFinite(g.min[0])).map(({min,max})=>({
+    x0:min[0]-.047,x1:max[0]+.047,y0:min[1]-.032,y1:max[1]+.096,
+    z0:min[2]-.036,z1:max[2]+.054
+  }))};
 }
 const identity=new Matrix4();
 // Transform each plane into the original seat's local space. The support
@@ -119,32 +124,60 @@ function outside(box,index,v,distance){
   const x=m[k]*v.x+m[k+1]*v.y+m[k+2]*v.z;
   const y=m[k+4]*v.x+m[k+5]*v.y+m[k+6]*v.z;
   const z=m[k+8]*v.x+m[k+9]*v.y+m[k+10]*v.z;
-  return distance+x*(x<0?box.x0:box.x1)+y*(y<0?box.y0:box.y1)+z*(z<0?box.z0:box.z1)<-.001;
+  for(let j=0;j<box.groups.length;j++){
+    const b=box.groups[j];
+    if(distance+x*(x<0?b.x0:b.x1)+y*(y<0?b.y0:b.y1)+z*(z<0?b.z0:b.z1)>=-.001)return false;
+  }
+  return true;
 }
 
-const MARGIN=1.8,SWITCH=17*17,PERSON=1.15*1.15;
+const detailRadius=17;
+const MARGIN=1.8,SWITCH=detailRadius*detailRadius,PERSON=1.15*1.15;
 
 // Classify a whole spatial cell first. Only cells straddling a boundary
 // need the exact per-seat tests. Interior cells keep their existing slots.
 function classify(cell,planes,eye){
   const dx=cell.x-eye.x,dy=cell.y-eye.y,dz=cell.z-eye.z;
-  let mixed=false;
+  let fringe=0;
   if(planes){
     for(let j=0;j<6;j++){
       const p=planes[j],v=p.normal;
       const dist=v.x*cell.x+v.y*(cell.y+.9)+v.z*cell.z+p.constant+MARGIN;
       const span=Math.abs(v.x)*cell.rx+Math.abs(v.y)*cell.ry+Math.abs(v.z)*cell.rz+1e-6;
       if(dist < -span)return 0;
-      if(dist<span+MARGIN)mixed=true;
+      if(dist<span+MARGIN)fringe|=1<<j;
     }
   }
-  if(mixed)return -1;
+  // Most cells cross at most one plane. All other planes were already
+  // proved to contain the centres of every seat in this cell.
+  cell.fringe=fringe;
+  if(fringe)return -1;
   const ax=Math.abs(dx),ay=Math.abs(dy),az=Math.abs(dz);
   const x=Math.max(0,ax-cell.rx),y=Math.max(0,ay-cell.ry),z=Math.max(0,az-cell.rz);
   if(x*x+z*z+y*y>SWITCH+1e-6)return 2;
   if(x*x+z*z<PERSON+1e-6&&y<3.000001)return -1;
   const u=ax+cell.rx,v=ay+cell.ry,w=az+cell.rz;
   return u*u+v*v+w*w<SWITCH-1e-6?1:-1;
+}
+
+// The diameter of the near field always fits inside three adjacent cells.
+// Each seat contributes to all nine possible 3 x 3 windows containing it.
+// Hash collisions can only overestimate the storage needed for a pose.
+const capacities=new WeakMap();
+export const poseCapacity=mesh=>capacities.get(mesh)??mesh.instanceMatrix.count;
+function boundPoses(mesh,bins){
+  if(!mesh.matrixWorld.equals(identity))return;
+  bins.fill(0);
+  const a=mesh.instanceMatrix.array,step=detailRadius+.1;
+  let high=0;
+  for(let i=12;i<a.length;i+=16){
+    const x=Math.floor(a[i]/step),z=Math.floor(a[i+2]/step);
+    for(let j=0;j<3;j++)for(let k=0;k<3;k++){
+      const count=++bins[((x+j)&31)+32*((z+k)&31)];
+      if(count>high)high=count;
+    }
+  }
+  capacities.set(mesh,high);
 }
 
 export function spectators(root,model){
@@ -161,12 +194,13 @@ export function spectators(root,model){
     groups.get(key)[type].push(node);
   });
   const point=new Vector3(),clip=new Matrix4(),prev=new Matrix4(),frustum=new Frustum();
-  const buckets=new Map(),layers=[];
+  const buckets=new Map(),layers=[],bins=new Uint32Array(32*32);
   let count=0;
   for(const [id,pair] of groups){
     const base=pair.near[0]||pair.far[0],n=base.count;
     if([...pair.near,...pair.far].some(o=>o.count!==n))throw new Error('Unterschiedliche Anzahl bei Zuschauergruppe '+id);
     count+=n;
+    if(pair.near.length===1&&pair.far.length)boundPoses(base,bins);
     const initial=pair.far.length?2:1;
     const near=pair.near.length?stream(pair.near,n,initial===1):null;
     const far=pair.far.length?stream(pair.far,n,initial===2):null;
@@ -195,10 +229,11 @@ export function spectators(root,model){
       positions[3*at]=x;positions[3*at+1]=y;positions[3*at+2]=z;
       layer[at]=bucket[j+3];index[at]=bucket[j+4];state[at]=bucket[j+5];
     }
-    cells.push({start,end:at,prior:-1,x:(x0+x1)/2,y:(y0+y1)/2,z:(z0+z1)/2,
+    cells.push({start,end:at,prior:-1,fringe:0,x:(x0+x1)/2,y:(y0+y1)/2,z:(z0+z1)/2,
       rx:(x1-x0)/2,ry:(y1-y0)/2,rz:(z1-z0)/2});
   }
   buckets.clear();
+  const reach=new Float64Array(6);
   let refresh=null,covered=false;
   return {count,update(camera,refreshShadow,overview=false){
     camera.updateMatrixWorld();
@@ -210,6 +245,7 @@ export function spectators(root,model){
     const eye=camera.position;
     // Keep every original caster for shadow rebuilds, including behind us.
     const planes=!refreshShadow?frustum.setFromProjectionMatrix(clip).planes:null;
+    if(planes)for(let j=0;j<6;j++)reach[j]=count===62004?farReach(planes[j].normal):MARGIN;
     const pos=positions;
     for(let h=0;h<cells.length;h++){
       const cell=cells[h];
@@ -224,10 +260,11 @@ export function spectators(root,model){
           const x=pos[3*i],y=pos[3*i+1],z=pos[3*i+2];
           const dx=x-eye.x,dy=y-eye.y,dz=z-eye.z,r=dx*dx+dz*dz;
           next=r<PERSON&&Math.abs(dy)<3?0:r+dy*dy<SWITCH?1:2;
-          if(next&&planes)for(let j=0;j<6;j++){
+          if(next&&planes)for(let bits=cell.fringe;bits;bits&=bits-1){
+            const j=31-Math.clz32(bits&-bits);
             const p=planes[j],v=p.normal;
             const d=v.x*x+v.y*(y+.9)+v.z*z+p.constant;
-            if(d < -MARGIN){next=0;break}
+            if(d < -(next===2?reach[j]:MARGIN)){next=0;break}
             if(next===1&&d<0){
               const box=layers[layer[i]].box;
               if(box&&outside(box,index[i],v,d-v.y*.9)){next=0;break}
